@@ -732,6 +732,12 @@ const Civ3Parse = (() => {
 							c.tileYields = rules.governments.map ((g) => tiles.reduce ((a, o) => { const y = yieldOf (c, o, g); return { food: a.food + y.food, shields: a.shields + y.shields, commerce: a.commerce + y.commerce }; }, { food: 0, shields: 0, commerce: 0 }));
 							const now = c.tileYields[government];
 							c.tilesOk = !! now && now.food === c.foodTiles && now.shields === c.shields && now.commerce === c.tileCommerce;
+							// Worked land tiles with neither irrigation nor a mine (TILE +52 bits 3 and 2) where the terrain gains from
+							// one of them. Irrigation also needs a water source, which isn't checked.
+							c.unimproved = tiles.filter ((o) => {
+								if (isWater (o) || i16 (o + 30) === c.id || (b[o + 52] & 12)) return false;
+								const T = ty[b[o + 57] >> 4]; return !! T && (T.irrigation > 0 || T.mining > 0);
+							}).map ((o) => rules.terrains[b[o + 57] >> 4] || '?');
 							if (c.tilesOk) ok++; else off.push (c.name);
 						}
 						result.tileYields = true;

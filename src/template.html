@@ -160,6 +160,51 @@ body.page-open #citiespage { display: none; }
 .drawer .summary { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); grid-auto-rows: 1fr; }
 .drawer .card { max-width: none; }
 .panelnote { color: var(--muted); }
+.toasts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; align-items: start; }
+.toast { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--amber);
+  border-radius: 6px; background: color-mix(in srgb, var(--amber) 7%, var(--panel)); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.toast.sev-red { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 9%, var(--panel)); }
+.toast .body { flex: 1; min-width: 0; }
+.toast .kind { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--amber); }
+.toast.sev-red .kind { color: var(--red); }
+.toast .what { font-weight: 600; }
+.toast .detail { color: var(--muted); font-size: 12px; }
+.toast .acts, .alerttable .acts { display: flex; gap: 4px; flex: none; }
+.alerttable .acts { justify-content: flex-end; }
+.alerttable .acts button { padding: 1px 6px; font-size: 12px; }
+.alerttable td { vertical-align: middle; }
+.alerttable tr.first td { border-top: 2px solid var(--line); }
+.alerttable td.kind { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--amber); white-space: nowrap; }
+.alerttable tr.sev-red td.kind { color: var(--red); }
+.alerttable th { cursor: pointer; user-select: none; white-space: nowrap; }
+.alerttable .sevcol { width: 1%; text-align: center; padding-left: 8px; padding-right: 4px; }
+.alerttable .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); }
+.alerttable tr.sev-red .dot { background: var(--red); }
+.alerttable tbody tr td:first-child { border-left: 4px solid var(--amber); }
+.alerttable tbody tr.sev-red td:first-child { border-left-color: var(--red); }
+#alertsearch { flex: 1 1 260px; max-width: 420px; }
+.alerttable td.detail { color: var(--muted); white-space: normal; }
+.alerttable button.city { all: unset; cursor: pointer; color: var(--accent); }
+.alerttable button.city:hover, .alerttable button.city:focus-visible { text-decoration: underline; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; }
+.seg button:first-child { border-radius: 4px 0 0 4px; }
+.seg button:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
+.seg button.active { border-color: var(--accent); color: var(--accent); position: relative; }
+.toast .acts button { padding: 2px 7px; font-size: 12px; }
+.toast button.city { all: unset; cursor: pointer; color: var(--accent); }
+.toast button.city:hover, .toast button.city:focus-visible { text-decoration: underline; }
+dialog#alertsettings { width: min(680px, calc(100vw - 32px)); max-height: 86vh; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--ink); }
+dialog#alertsettings::backdrop { background: rgba(0, 0, 0, .45); }
+#alertsetbody { padding: 4px 16px 16px; }
+.asgroup h3 { font-size: 12px; color: var(--gold); text-transform: uppercase; letter-spacing: .4px; margin: 14px 0 4px; }
+.asrow { display: grid; grid-template-columns: 210px 86px 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+.asrow .lims { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.asgroup .lim { white-space: nowrap; color: var(--muted); }
+.asgroup input[type=number] { width: 56px; }
+select.sev.red { color: var(--red); } select.sev.yellow { color: var(--amber); }
+@media (max-width: 560px) { .asrow { grid-template-columns: 1fr auto; } .asrow .lims { grid-column: 1 / -1; } }
 @media (max-width: 760px) {
   header.top { position: static; }
   main { padding-top: 12px !important; }
@@ -302,6 +347,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
   <nav id="sidenav" aria-label="Panels">
     <button type="button" data-open="summary">Summary</button>
     <button type="button" data-open="cities">Cities</button>
+    <button type="button" data-open="alerts">Alerts <span class="navsub" id="alertcount"></span></button>
     <button type="button" data-open="milestones">Milestones <span class="navsub" id="mscount"></span></button>
     <button type="button" data-open="history">History <span class="navsub" id="histcount"></span></button>
     <button type="button" data-open="diplomacy">Diplomacy <span class="navsub" id="diplocount"></span></button>
@@ -311,6 +357,10 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
   </nav>
 <main>
 
+  <dialog id="alertsettings" aria-labelledby="alertsettitle">
+    <div class="helphead"><h2 id="alertsettitle">Alert settings</h2><button id="alertsetclose" type="button">Close</button></div>
+    <div class="helpbody" id="alertsetbody"></div>
+  </dialog>
   <dialog id="help" aria-labelledby="helptitle">
     <div class="helphead"><h2 id="helptitle">How it works</h2><button id="helpclose" type="button">Close</button></div>
     <div class="helpbody">
@@ -330,7 +380,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>View</dt><dd>Switch between sets of columns.</dd>
         <dt>Columns…</dt><dd>Choose this view's columns. <b>Clear all columns</b> starts from empty; <b>New view</b> makes your own.</dd>
         <dt>Player</dt><dd>Shown only for a hot-seat game (several human players): pick your civilization. The choice is kept per game, and History, Milestones and what-ifs are kept per player.</dd>
-        <dt>Side menu</dt><dd>Summary, Cities, Milestones, History, Diplomacy, Governments, Settings and Diagnostics: each is a page. Cities is the table.</dd>
+        <dt>Side menu</dt><dd>Summary, Cities, Alerts, Milestones, History, Diplomacy, Governments, Settings and Diagnostics: each is a page. Cities is the table.</dd>
         <dt>Tiers…</dt><dd>Name corruption tiers and set which buildings each tier should have, from which city size.</dd>
         <dt>Search (above the table)</dt><dd>Matches any text in the table: <code>library</code>, a city name, <code>max</code>, <code>no temple</code>. Several words must all match. Press <b>/</b> to jump there, Esc to clear.</dd>
         <dt>Problems only</dt><dd>Cities in disorder or close to it, starving, or with resisters.</dd>
@@ -362,6 +412,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
         <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture against yours, war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse.</dd>
+        <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the two lists filter. <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
 
@@ -423,6 +474,20 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
     <div class="panel" data-panel="summary" hidden>
       <p class="panelnote" hidden>Open a save to see this.</p>
   <section class="summary" id="summary" aria-label="Empire summary" hidden></section>
+    </div>
+    <div class="panel" data-panel="alerts" hidden>
+      <p class="panelnote" hidden>Open a save to see this.</p>
+  <section id="alerts" hidden>
+    <div class="histbar" id="alertbar"></div>
+    <div class="histbar" id="alertfilters">
+      <input id="alertsearch" type="search" placeholder="Search alerts: a city, starving, aqueduct…" aria-label="Search alerts">
+      <select id="alertsev" aria-label="Severity"><option value="">Red and yellow</option><option value="red">Red only</option><option value="yellow">Yellow only</option></select>
+      <select id="alertkind" aria-label="Alert"></select>
+      <button id="alertclear" type="button" hidden>Clear filters</button>
+      <span class="sub" id="alertshown"></span>
+    </div>
+    <div class="toasts" id="alertlist"></div>
+  </section>
     </div>
     <div class="panel" data-panel="milestones" hidden>
       <p class="panelnote" hidden>Open a save to see this.</p>
@@ -854,7 +919,7 @@ function effectOf (c, key) {
     const kept = base.corruption - e.corruption;
     notes.push (`Corruption ${base.corruption} → ${e.corruption}: ${kept} commerce kept, split by your slider and buildings into the lines above`);
   }
-  return { value: gain, payback, sort: gain, text: parts.map ((x) => x.text).join (', ') || '0', parts, lines, notes, foot,
+  return { value: gain, payback, sort: gain, commerce: ng + ds + dl, shields: dsh, text: parts.map ((x) => x.text).join (', ') || '0', parts, lines, notes, foot,
            tip: detail + '.\n' + (payback ? `Costs ${cost} shields = ${g (costG)} gold; gains ${g (gain)} gold a turn; pays back in ${payback} turns.`
                          : `Costs ${cost} shields; the gain doesn't cover its upkeep, so it never pays back.`) + at + '\n' + worth };
 }
@@ -1792,6 +1857,228 @@ document.addEventListener ('keydown', (e) => { if (e.key === 'Escape' && ! $('fm
 window.addEventListener ('scroll', (e) => { if (! $('fmenu').hidden && ! (e.target.closest && e.target.closest ('#fmenu'))) closeFilterMenu (); }, true);
 
 // Diplomacy: the other civilizations you have met
+// ---------- Alerts: one bubble per city (or civilization) and kind; red or yellow by severity ----------
+// group: heading in Alert settings; sev: default severity; limits: the thresholds it reads from the settings
+const ALERT_KINDS = [
+  { key: 'disorder', name: 'In disorder', group: 'Happiness', sev: 'red' },
+  { key: 'riot', name: 'Disorder next turn', group: 'Happiness', sev: 'red' },
+  { key: 'entertainers', name: 'Entertainers', group: 'Happiness', sev: 'yellow' },
+  { key: 'resisters', name: 'Resisters', group: 'Happiness', sev: 'yellow' },
+  { key: 'flip', name: 'Culture flip risk', group: 'Happiness', sev: 'yellow' },
+  { key: 'starving', name: 'Starving', group: 'Food and growth', sev: 'red' },
+  { key: 'blocked', name: 'Growth blocked', group: 'Food and growth', sev: 'red' },
+  { key: 'limit', name: 'Size limit ahead', group: 'Food and growth', sev: 'yellow' },
+  { key: 'stagnant', name: 'Not growing', group: 'Food and growth', sev: 'yellow' },
+  { key: 'unimproved', name: 'Unimproved tiles', group: 'Tiles', sev: 'yellow' },
+  { key: 'courthouse', name: 'Courthouse beneficial', group: 'Buildings', sev: 'yellow', building: 'Courthouse',
+    limits: [['chGold', 'commerce ≥', 'Gold + science + luxury a turn, after its upkeep'], ['chShields', 'or shields ≥', 'Shields a turn']] },
+  { key: 'marketplace', name: 'Marketplace beneficial', group: 'Buildings', sev: 'yellow', building: 'Marketplace',
+    limits: [['mkGold', 'commerce ≥', 'Gold + science + luxury a turn, after its upkeep']] },
+  { key: 'bank', name: 'Bank beneficial', group: 'Buildings', sev: 'yellow', building: 'Bank',
+    limits: [['bkGold', 'commerce ≥', 'Gold + science + luxury a turn, after its upkeep']] },
+  { key: 'techbuy', name: 'Can buy tech', group: 'Diplomacy', sev: 'yellow' },
+  { key: 'techsell', name: 'Can sell tech', group: 'Diplomacy', sev: 'yellow' },
+  { key: 'aicash', name: 'AI with gold', group: 'Diplomacy', sev: 'yellow',
+    limits: [['treasury', 'gold ≥', 'Gold in its treasury'], ['gpt', 'or gold a turn ≥', 'Gold a turn it agrees to pay']] },
+];
+function loadAlertPrefs () {
+  const d = { hidden: [], sev: {}, treasury: 100, gpt: 10, chGold: 3, chShields: 3, mkGold: 3, bkGold: 3, snooze: 5, layout: 'table' };
+  try { return Object.assign (d, JSON.parse (localStorage.getItem ('civ3viewer.alerts') || '{}')); } catch (e) { return d; }
+}
+function saveAlertPrefs (p) { try { localStorage.setItem ('civ3viewer.alerts', JSON.stringify (p)); } catch (e) { /* ignore */ } }
+const sevOf = (k, prefs) => prefs.sev[k.key] || k.sev;
+// Dismissed and ignored alerts, per game: { dismissed: { id: true }, until: { id: turn } }
+function loadAlertMutes () {
+  let all = {}; try { all = JSON.parse (localStorage.getItem ('civ3viewer.alertmutes') || '{}'); } catch (e) { /* ignore */ }
+  const id = state.result && gameIdOf (state.result) || 'none';
+  return { all, id, m: Object.assign ({ dismissed: {}, until: {} }, all[id]) };
+}
+function saveAlertMutes (x) { x.all[x.id] = x.m; try { localStorage.setItem ('civ3viewer.alertmutes', JSON.stringify (x.all)); } catch (e) { /* ignore */ } }
+// Shows one city in the Cities table: the search holds its name
+function goToCity (name) { $('search').value = name; showCities (); render (); }
+// Every alert of the save: { id, kind, who, detail, tip, city }
+function collectAlerts (res, prefs) {
+  const cs = res.cities, rules = res.rules, maxTown = rules ? rules.maxTown : 6, out = [];
+  // The buildings that lift the city's size limit and that you can build now (known tech; a wonder only where it stands)
+  const capIds = (c) => { if (! rules) return [];
+    const f = c.size === maxTown ? 'allowsSize2' : 'allowsSize3';
+    return rules.buildings.map ((b, id) => (b[f] && canBuild (id) && (! b.wonder || ! builtSomewhere (id)) ? id : -1)).filter ((id) => id >= 0); };
+  const capName = (c) => { if (! rules) return 'the building';
+    const ids = capIds (c), plain = ids.filter ((id) => ! rules.buildings[id].wonder);
+    return (plain.length ? plain : ids).map ((id) => rules.buildings[id].name).join (' or '); };
+  // Alerts about a missing building only when you can build one (no alert for a tech you don't know)
+  const canLift = (c) => ! rules || capIds (c).length > 0;
+  const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const add = (kind, c, detail, tip) => out.push ({ id: `${kind}|${c.id}|${c.name}`, kind, who: c.name, city: true, detail, tip });
+  for (const c of cs) {
+    if (c.disorder) add ('disorder', c, `${c.unhappy} unhappy, ${c.happy} happy: no production, commerce or growth`);
+    else if (c.unhappy > c.happy) add ('riot', c, `${c.unhappy} unhappy, ${c.happy} happy`);
+    if (c.entertainers) add ('entertainers', c, `${pl (c.entertainers, 'entertainer')} of ${c.size} citizens`);
+    if (c.resisters) add ('resisters', c, pl (c.resisters, 'resister'));
+    if (c.flip && c.flip.chance > 0) add ('flip', c, `${(c.flip.chance * 100).toFixed (2)}% a turn`, 'The game\'s rule, not checked against a flip');
+    if (c.foodNet < 0) add ('starving', c, `−${-c.foodNet} food a turn, ${c.storedFood} stored: shrinks in ${Math.floor (c.storedFood / -c.foodNet) + 1} turns`);
+    if (c.growthBlocked && canLift (c)) add ('blocked', c, `size ${c.size}: needs ${capName (c)}, +${c.foodNet} food lost a turn`);
+    else if (c.atSizeLimit && c.foodNet > 0 && canLift (c)) add ('limit', c, `size ${c.size}: needs ${capName (c)}, food box full in ${pl (c.grow, 'turn')}`);
+    if (c.foodNet === 0) add ('stagnant', c, `size ${c.size}, no food surplus${c.atSizeLimit && canLift (c) ? `; at its size limit (needs ${capName (c)})` : ''}`);
+    if (c.unimproved && c.unimproved.length) {
+      const n = {}; for (const t of c.unimproved) n[t] = (n[t] || 0) + 1;
+      add ('unimproved', c, 'worked without irrigation or a mine: ' + Object.entries (n).map (([t, k]) => k > 1 ? `${k} ${t}` : t).join (', '), 'Water source for irrigation not checked');
+    }
+  }
+  // A building the city can build that adds at least the set commerce or shields a turn (the Effect columns' rule, at
+  // the slider and government in use)
+  for (const k of ALERT_KINDS.filter ((x) => x.building)) {
+    const id = rules ? rules.buildings.findIndex ((b) => b.name === k.building) : -1;
+    if (id < 0 || ! canBuild (id)) continue; // a tech you don't know yet
+    const [cl, sl] = k.limits.map ((l) => prefs[l[0]]);
+    for (const c of cs) {
+      const e = effectOf (c, 'b' + id);
+      if (e.value > -1e6 && (e.commerce >= cl || (sl !== undefined && e.shields >= sl))) add (k.key, c, '', e.tip);
+    }
+  }
+  // Techs on the trade screen (the Diplomacy page's rule), with civilizations you aren't at war with
+  for (const p of (res.players || []).filter ((p) => p.alive && ! p.atWar)) {
+    // The id holds the techs: a new tech brings back a dismissed or ignored alert
+    const civ = (kind, list, tail) => { if (list && list.length) out.push ({ id: `${kind}|${p.id}|${p.name}|${list.join ('+')}`, kind, who: p.name, detail: list.join (', ') + tail }); };
+    civ ('techbuy', p.techsTheyGive, '');
+    civ ('techsell', p.techsYouGive, ` · they have ${p.treasury} gold, pay up to ${p.maxGpt} a turn`);
+  }
+  for (const p of (res.players || []).filter ((p) => p.alive && (p.treasury >= prefs.treasury || p.maxGpt >= prefs.gpt)))
+    out.push ({ id: `aicash|${p.id}|${p.name}`, kind: 'aicash', who: p.name, detail: `${p.treasury} gold, pays up to ${p.maxGpt} a turn${p.atWar ? ' · at war' : ''}` });
+  return out;
+}
+function renderAlerts (res) {
+  const prefs = loadAlertPrefs (), mutes = loadAlertMutes (), m = mutes.m;
+  const el = (tag, props = {}, kids = []) => { const e = Object.assign (document.createElement (tag), props); kids.forEach ((k) => e.appendChild (typeof k === 'string' ? document.createTextNode (k) : k)); return e; };
+  const kinds = new Map (ALERT_KINDS.map ((k) => [k.key, k]));
+  const all = collectAlerts (res, prefs).filter ((a) => ! prefs.hidden.includes (a.kind));
+  // A dismissed alert comes back once its cause has gone and returns; an ignored one after its turns
+  const ids = new Set (all.map ((a) => a.id));
+  for (const id of Object.keys (m.dismissed)) if (! ids.has (id)) delete m.dismissed[id];
+  for (const [id, t] of Object.entries (m.until)) if (res.turn >= t) delete m.until[id];
+  saveAlertMutes (mutes);
+  const muted = (a) => m.dismissed[a.id] || m.until[a.id];
+  const rank = (a) => (sevOf (kinds.get (a.kind), prefs) === 'red' ? 0 : 1) * 100 + ALERT_KINDS.indexOf (kinds.get (a.kind));
+  const active = all.filter ((a) => ! muted (a)), nMuted = all.length - active.length;
+  // Filters (search words, severity, kind) and the sorted column
+  const fold = (t) => String (t).normalize ('NFD').replace (/[\u0300-\u036f]/g, '').toLowerCase ();
+  const words = fold ($('alertsearch').value.trim ()).split (/\s+/).filter (Boolean);
+  const kindSel = $('alertkind'), fSev = $('alertsev').value;
+  { const keep = kindSel.value; kindSel.textContent = '';
+    kindSel.appendChild (el ('option', { value: '', textContent: 'Every alert' }));
+    for (const k of ALERT_KINDS) { const n = active.filter ((a) => a.kind === k.key).length; if (n) kindSel.appendChild (el ('option', { value: k.key, textContent: `${k.name} (${n})` })); }
+    kindSel.value = [...kindSel.options].some ((o) => o.value === keep) ? keep : ''; }
+  const fKind = kindSel.value;
+  const sev = (a) => sevOf (kinds.get (a.kind), prefs);
+  const text = (a) => fold (`${kinds.get (a.kind).name} ${a.who} ${a.detail || ''} ${sev (a)}`);
+  const srt = state.alertSort || (state.alertSort = { key: 'alert', dir: 1 });
+  const byKey = {
+    alert: (a, b) => rank (a) - rank (b) || a.who.localeCompare (b.who),
+    sev: (a, b) => (sev (a) === sev (b) ? 0 : sev (a) === 'red' ? -1 : 1) || rank (a) - rank (b) || a.who.localeCompare (b.who),
+    who: (a, b) => a.who.localeCompare (b.who) || rank (a) - rank (b),
+    detail: (a, b) => (a.detail || '').localeCompare (b.detail || '', undefined, { numeric: true }) || rank (a) - rank (b),
+  };
+  const shown = active.filter ((a) => (! fSev || sev (a) === fSev) && (! fKind || a.kind === fKind) && words.every ((w) => text (a).includes (w)))
+    .sort ((a, b) => srt.dir * byKey[srt.key] (a, b));
+
+  const bar = $('alertbar'); bar.textContent = '';
+  const setBtn = el ('button', { type: 'button', textContent: 'Alert settings…' });
+  setBtn.addEventListener ('click', () => { renderAlertSettings (); $('alertsettings').showModal (); });
+  bar.appendChild (setBtn);
+  if (nMuted) {
+    const r = el ('button', { type: 'button', textContent: `Show ${nMuted} dismissed or ignored`, title: 'Bring back every alert you dismissed or ignored in this game' });
+    r.addEventListener ('click', () => { const x = loadAlertMutes (); x.m = { dismissed: {}, until: {} }; saveAlertMutes (x); renderAlerts (state.result); });
+    bar.appendChild (r);
+  }
+  // Layout: a table (default) or bubbles
+  const lay = el ('span', { className: 'seg', role: 'group', ariaLabel: 'Layout' });
+  for (const [v, t] of [['table', 'Table'], ['bubbles', 'Bubbles']]) {
+    const b = el ('button', { type: 'button', textContent: t, className: prefs.layout === v ? 'active' : '' });
+    b.setAttribute ('aria-pressed', prefs.layout === v);
+    b.addEventListener ('click', () => { const p = loadAlertPrefs (); p.layout = v; saveAlertPrefs (p); renderAlerts (state.result); });
+    lay.appendChild (b);
+  }
+  bar.appendChild (lay);
+  const reds = active.filter ((a) => rank (a) < 100).length;
+  bar.appendChild (el ('span', { className: 'sub', textContent: active.length ? `${reds} red · ${active.length - reds} yellow` : '' }));
+  $('alertshown').textContent = shown.length < active.length ? `${shown.length} of ${active.length} shown` : '';
+
+  const list = $('alertlist'); list.textContent = '';
+  const mute = (a, turns) => { const x = loadAlertMutes (); if (turns) x.m.until[a.id] = res.turn + turns; else x.m.dismissed[a.id] = true; saveAlertMutes (x); renderAlerts (state.result); };
+  const parts = (a) => {
+    const k = kinds.get (a.kind);
+    const who = a.city ? el ('button', { type: 'button', className: 'city', textContent: a.who, title: `Show ${a.who} in the Cities table` }) : el ('span', { textContent: a.who });
+    if (a.city) who.addEventListener ('click', () => goToCity (a.who));
+    const ign = el ('button', { type: 'button', textContent: `Ignore ${prefs.snooze}t`, title: `Hide it for ${pl2 (prefs.snooze)} (until turn ${res.turn + prefs.snooze})` });
+    ign.addEventListener ('click', () => mute (a, prefs.snooze));
+    const dis = el ('button', { type: 'button', textContent: '✕', title: 'Dismiss: hide it until its cause goes away and comes back', ariaLabel: `Dismiss ${k.name}, ${a.who}` });
+    dis.addEventListener ('click', () => mute (a, 0));
+    return { k, sev: sevOf (k, prefs), who, acts: el ('div', { className: 'acts' }, [ign, dis]) };
+  };
+  list.className = prefs.layout === 'bubbles' ? 'toasts' : '';
+  if (prefs.layout === 'bubbles') {
+    for (const a of shown) {
+      const { k, sev, who, acts } = parts (a);
+      list.appendChild (el ('div', { className: `toast sev-${sev}`, title: a.tip || '' }, [
+        el ('div', { className: 'body' }, [el ('div', { className: 'kind', textContent: k.name }), el ('div', { className: 'what' }, [who]),
+          ...(a.detail ? [el ('div', { className: 'detail', textContent: a.detail })] : [])]), acts]));
+    }
+  } else if (shown.length) {
+    // One row per alert; sorted by alert, the kind shows on the first row of its run
+    const tb = el ('tbody'), grouped = srt.key === 'alert';
+    shown.forEach ((a, i) => {
+      const { k, sev, who, acts } = parts (a), first = ! grouped || i === 0 || shown[i - 1].kind !== a.kind;
+      tb.appendChild (el ('tr', { className: `sev-${sev}${first && grouped ? ' first' : ''}`, title: a.tip || '' }, [
+        el ('td', { className: 'sevcol', title: sev === 'red' ? 'Red' : 'Yellow' }, [el ('span', { className: 'dot' })]),
+        el ('td', { className: 'l kind', textContent: first || ! grouped ? k.name : '' }), el ('td', { className: 'l' }, [who]),
+        el ('td', { className: 'l detail', textContent: a.detail || '' }), el ('td', {}, [acts])]));
+    });
+    list.appendChild (el ('div', { className: 'diplowrap' }, [el ('table', { className: 'diplo alerttable' }, [
+      el ('thead', {}, [el ('tr', {}, [['sev', '●', 'Severity'], ['alert', 'Alert'], ['who', 'City or civilization'], ['detail', 'Detail'], [null, '']].map (([key, t, tip]) => {
+        if (! key) return el ('th', {});
+        const on = srt.key === key, th = el ('th', { className: 'l' + (key === 'sev' ? ' sevcol' : ''), textContent: t, tabIndex: 0, title: `Sort by ${tip || t.toLowerCase ()}` });
+        th.setAttribute ('aria-sort', on ? (srt.dir > 0 ? 'ascending' : 'descending') : 'none');
+        const go = () => { if (on) srt.dir *= -1; else { state.alertSort = { key, dir: 1 }; } renderAlerts (state.result); };
+        th.addEventListener ('click', go);
+        th.addEventListener ('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault (); go (); } });
+        return th; }))]), tb])]));
+  }
+  if (! shown.length) list.appendChild (el ('p', { className: 'panelnote', textContent: active.length ? 'No alert matches the filters.' : nMuted ? 'No alerts: the rest are dismissed or ignored.' : 'No alerts.' }));
+  $('alertcount').textContent = active.length ? (reds ? `${reds} red · ${active.length}` : `${active.length}`) : '';
+  $('alerts').hidden = false;
+}
+const pl2 = (n) => `${n} turn${n === 1 ? '' : 's'}`;
+// Alert settings: by group, each kind on or off, its severity and its thresholds
+function renderAlertSettings () {
+  const prefs = loadAlertPrefs (), box = $('alertsetbody'); box.textContent = '';
+  const el = (tag, props = {}, kids = []) => { const e = Object.assign (document.createElement (tag), props); kids.forEach ((k) => e.appendChild (typeof k === 'string' ? document.createTextNode (k) : k)); return e; };
+  const change = (f) => () => { const p = loadAlertPrefs (); f (p); saveAlertPrefs (p); if (state.result && state.result.ok) renderAlerts (state.result); };
+  const num = (key, label, tip) => { const i = el ('input', { type: 'number', min: 0, value: prefs[key], title: tip });
+    i.addEventListener ('change', change ((p) => { p[key] = Math.max (0, +i.value || 0); }));
+    return el ('label', { className: 'lim', title: tip }, [`${label} `, i]); };
+  for (const g of [...new Set (ALERT_KINDS.map ((k) => k.group))]) {
+    const rows = el ('div', { className: 'asgroup' }, [el ('h3', { textContent: g })]);
+    for (const k of ALERT_KINDS.filter ((x) => x.group === g)) {
+      const cb = el ('input', { type: 'checkbox', checked: ! prefs.hidden.includes (k.key) });
+      cb.addEventListener ('change', change ((p) => { p.hidden = cb.checked ? p.hidden.filter ((x) => x !== k.key) : [...p.hidden, k.key]; }));
+      const sel = el ('select', { ariaLabel: `${k.name}: severity`, className: 'sev ' + sevOf (k, prefs) }, ['red', 'yellow'].map ((v) => el ('option', { value: v, textContent: v === 'red' ? 'Red' : 'Yellow' })));
+      sel.value = sevOf (k, prefs);
+      sel.addEventListener ('change', change ((p) => { p.sev[k.key] = sel.value; sel.className = 'sev ' + sel.value; }));
+      rows.appendChild (el ('div', { className: 'asrow' }, [el ('label', { className: 'chk' }, [cb, ` ${k.name}`]), sel,
+        el ('span', { className: 'lims' }, (k.limits || []).map (([key, label, tip]) => num (key, label, tip)))]));
+    }
+    box.appendChild (rows);
+  }
+  box.appendChild (el ('div', { className: 'asgroup' }, [el ('h3', { textContent: 'Ignore' }), num ('snooze', 'Ignore hides an alert for this many turns:', 'Turns an ignored alert stays hidden')]));
+}
+$('alertsetclose').addEventListener ('click', () => $('alertsettings').close ());
+const syncAlertFilters = () => { $('alertclear').hidden = ! ($('alertsearch').value || $('alertsev').value || $('alertkind').value); if (state.result && state.result.ok) renderAlerts (state.result); };
+$('alertsearch').addEventListener ('input', syncAlertFilters);
+$('alertsearch').addEventListener ('keydown', (e) => { if (e.key === 'Escape' && $('alertsearch').value) { $('alertsearch').value = ''; syncAlertFilters (); } });
+$('alertsev').addEventListener ('change', syncAlertFilters);
+$('alertkind').addEventListener ('change', syncAlertFilters);
+$('alertclear').addEventListener ('click', () => { $('alertsearch').value = ''; $('alertsev').value = ''; $('alertkind').value = ''; syncAlertFilters (); });
+
 function renderDiplomacy (res) {
   const ps = res.players || [];
   $('diplomacy').hidden = ! ps.length;
@@ -2087,8 +2374,8 @@ $('msreset').addEventListener ('click', () => {
 });
 
 // ---------- side menu: pages; Columns and Tiers open as a modal over the Cities page ----------
-const PANEL_TITLES = { summary: 'Summary', milestones: 'Milestones', history: 'History', diplomacy: 'Diplomacy', governments: 'Governments', columns: 'Columns', tiers: 'Tiers', settings: 'Settings', diagnostics: 'Diagnostics' };
-const PANEL_CONTENT = { summary: 'summary', milestones: 'milestones', history: 'history', diplomacy: 'diplomacy', governments: 'governments', columns: 'viewedit', tiers: 'attnedit', settings: 'settingsbox', diagnostics: 'diagnostics' };
+const PANEL_TITLES = { summary: 'Summary', alerts: 'Alerts', milestones: 'Milestones', history: 'History', diplomacy: 'Diplomacy', governments: 'Governments', columns: 'Columns', tiers: 'Tiers', settings: 'Settings', diagnostics: 'Diagnostics' };
+const PANEL_CONTENT = { summary: 'summary', alerts: 'alerts', milestones: 'milestones', history: 'history', diplomacy: 'diplomacy', governments: 'governments', columns: 'viewedit', tiers: 'attnedit', settings: 'settingsbox', diagnostics: 'diagnostics' };
 const MODALS = new Set (['columns', 'tiers']);
 function panelOpen (key) { return ! $('drawer').hidden && state.panel === key; }
 function markNav (key) { for (const b of document.querySelectorAll ('#sidenav button')) b.classList.toggle ('active', b.dataset.open === key); }
@@ -2132,7 +2419,7 @@ function showCities () { closePanel (); savePage ('cities'); }
 function syncPanelNote () {
   const key = state.panel; if (! key) return;
   const content = $(PANEL_CONTENT[key]), note = document.querySelector (`.panel[data-panel="${key}"] .panelnote`);
-  if (note) note.hidden = ! (content.hidden && ['summary', 'milestones', 'history', 'diplomacy', 'governments'].includes (key));
+  if (note) note.hidden = ! (content.hidden && ['summary', 'alerts', 'milestones', 'history', 'diplomacy', 'governments'].includes (key));
 }
 for (const b of document.querySelectorAll ('#sidenav button')) b.addEventListener ('click', () => b.dataset.open === 'cities' ? showCities () : openPanel (b.dataset.open));
 $('drawerclose').addEventListener ('click', closePanel);
@@ -2378,6 +2665,7 @@ function render () {
   $('title').textContent = `${state.fileName} · turn ${res.turn} · ${res.cities.length} ${res.cities.length === 1 ? 'city' : 'cities'}`;
 
   renderSummary (res);
+  renderAlerts (res);
   renderDiplomacy (res);
   renderWarWeariness (res);
   renderMilestones ();
