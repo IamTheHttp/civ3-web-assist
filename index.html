@@ -3170,7 +3170,9 @@ function collectAlerts (res, prefs) {
     const ids = capIds (c), plain = ids.filter ((id) => ! rules.buildings[id].wonder);
     return (plain.length ? plain : ids).map ((id) => rules.buildings[id].name).join (' or '); };
   // Alerts about a missing building only when you can build one (no alert for a tech you don't know)
-  const canLift = (c) => ! rules || capIds (c).length > 0;
+  // ... and not when the city builds one now
+  const building = (c, id) => c.buildType === 1 && c.buildId === id;
+  const canLift = (c) => ! rules || (capIds (c).length > 0 && ! capIds (c).some ((id) => building (c, id)));
   const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const add = (kind, c, detail, tip) => out.push ({ id: `${kind}|${c.id}|${c.name}`, kind, who: c.name, city: true, detail, tip });
   for (const c of cs) {
@@ -3196,7 +3198,7 @@ function collectAlerts (res, prefs) {
     const [cl, sl] = k.limits.map ((l) => prefs[l[0]]);
     for (const c of cs) {
       const e = effectOf (c, 'b' + id);
-      if (e.value > -1e6 && (e.commerce >= cl || (sl !== undefined && e.shields >= sl))) add (k.key, c, '', e.tip);
+      if (! building (c, id) && e.value > -1e6 && (e.commerce >= cl || (sl !== undefined && e.shields >= sl))) add (k.key, c, '', e.tip);
     }
   }
   // Techs on the trade screen (the Diplomacy page's rule), with civilizations you aren't at war with
