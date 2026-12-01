@@ -61,6 +61,11 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
   obsolete by a known tech (+224) counts nothing. Default rules: Factory 2, Manufacturing Plant 2, Coal/Hydro/Solar 2,
   Nuclear 4, Iron Works 4 (CivFanatics agrees: +50% each, Nuclear +100%). CITY +508 is the production after the
   multiplier: reproduced in 5/5 cities with Factory (×1.5) or Factory + Coal Plant (×2) on the 1140 AD save.
+- No shield overflow (C3X has no option for it): each turn stored shields (CITY +44) += net shields, then capped at the build's
+  cost (exe 0x4B9A81); a completed unit or building sets them to 0 (`City_spawn_unit_if_done` 0x4B8D08,
+  `City_add_building_if_done` 0x4B9662). A unit takes ceil(cost / shields) turns. Buildable units (`City_can_build_unit`
+  0x4C04E0): PRTO +116 advance, +124..+132 resources, +144 civs bitmask, +156 class (1 sea: water body > 20 tiles next to
+  the city); a unit is hidden while any unit up its upgrade chain is buildable. Build planner: CITY +132 own sources only.
 - Specialist output is stored separately (fields 528/532/536) and is NOT in the city's gold/sci/lux.
 - Difficulty optimal-cities % (DIFF +108): Chieftain 100, Warlord 95, Regent 90, Monarch 85, Emperor 80, Demigod 70,
   Deity 60, Sid 50. Difficulty corruption % (DIFF +116): 100 at every level in the default rules.

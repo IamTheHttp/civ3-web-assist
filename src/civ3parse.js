@@ -94,6 +94,10 @@ const Civ3Parse = (() => {
 				defence: i32 (e + 88), attack: i32 (e + 96), bombard: i32 (e + 72),
 				// +120 upgrades to (may be another civilization's unique unit: the chain continues from it)
 				upgradeTo: i32 (e + 120),
+				// C3X UnitType: +104 population cost, +116 required advance (-1: none), +124..+132 required resources (-1: none),
+				// +144 civilizations that can build it (bit = RACE index), +156 class (0 land, 1 sea, 2 air)
+				popCost: i32 (e + 104), advReq: i32 (e + 116), resReq: [0, 1, 2].map ((j) => i32 (e + 124 + 4 * j)).filter ((x) => x >= 0),
+				availableTo: i32 (e + 144) >>> 0, unitClass: i32 (e + 156),
 				// +176 worker actions: road, mine or irrigate (0x4 | 0x20 | 0x40) make a worker; its work rate is the float 12
 				// bytes before the record's end (after the variable-length lists; Worker 1.0 in the default rules)
 				worker: (i32 (e + 176) & 0x64) !== 0, workRate: new DataView (b.buffer, b.byteOffset + e + 4 + i32 (e) - 12, 4).getFloat32 (0, true) })) : [],
@@ -438,6 +442,8 @@ const Civ3Parse = (() => {
 				// City_recompute_happiness 0x4BCFF0); all 0 when the city has no unhappy citizen. +1 base (working citizens
 				// past the difficulty's content number), +2 war weariness, +3..+8 other causes
 				unhappyCauses: Array.from (b.subarray (off + 152, off + 161)),
+				// Resources the city reaches from its civ's own sources, one bit per GOOD (imports not included)
+				resources: i32 (off + 132) >>> 0,
 				raw: { offset: off, specialistsPopd, finalTotal: i32 (off + 512), netShields: i32 (off + 508) }
 			};
 
@@ -640,6 +646,8 @@ const Civ3Parse = (() => {
 						c.coastal = near.length > 0;
 						c.river = b[tile (c.x, c.y) + 8] !== 0;
 						c.lake = near.some ((o) => bodySize[bodyOf (o)] <= 20);
+						// Ships need water of more than 20 tiles next to the city (GOG City_can_build_unit 0x4C05BB)
+						c.sea = near.some ((o) => bodySize[bodyOf (o)] > 20);
 						c.freshWater = c.river || c.lake;
 					}
 					result.tiles = true;

@@ -352,6 +352,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
     <button type="button" data-open="history">History <span class="navsub" id="histcount"></span></button>
     <button type="button" data-open="diplomacy">Diplomacy <span class="navsub" id="diplocount"></span></button>
     <button type="button" data-open="governments">Governments</button>
+    <button type="button" data-open="planner">Build planner</button>
     <button type="button" data-open="settings">Settings</button>
     <button type="button" data-open="diagnostics">Diagnostics</button>
   </nav>
@@ -570,6 +571,29 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
   <section id="governments" hidden>
     <div class="diplowrap"><table class="diplo sortable" id="govtable"><thead><tr id="govhead"></tr></thead><tbody id="govrows"></tbody></table></div>
     <p class="histnote" id="govnote"></p>
+  </section>
+    </div>
+    <div class="panel" data-panel="planner" hidden>
+      <p class="panelnote" hidden>Open a save to see this.</p>
+  <section id="planner" hidden>
+    <div class="histbar">
+      <select id="planunit" aria-label="Unit"></select>
+      <label>Turns <input id="planturns" type="number" min="1" max="200" value="10" style="width:5em" title="Units completed within this many turns"></label>
+      <button id="planall" type="button" title="Include every city">All cities</button>
+      <span class="sub" id="plantotal"></span>
+    </div>
+    <div class="diplowrap"><table class="diplo sortable" id="plantable"><thead><tr>
+      <th title="Count this city in the totals">Use</th>
+      <th class="l">City</th>
+      <th title="Shields per turn after waste and the Factory-type multiplier">Shields</th>
+      <th class="l" title="What the city builds now, with its stored shields">Now</th>
+      <th title="Turns for each unit: cost ÷ shields, rounded up">Turns each</th>
+      <th title="Shields the game throws away with each unit: it keeps no extra shields after a build">Lost each</th>
+      <th title="Extra shields per turn that save one turn on each unit">+Shields for −1 turn</th>
+      <th id="planunitsth" title="Units completed within the turns above. A city that builds this unit now uses its stored shields for the first one">Units in turns</th>
+      <th class="l" title="Required resources the city doesn't reach from your own sources. An import also counts, and imports aren't read">Missing</th>
+    </tr></thead><tbody id="planrows"></tbody></table></div>
+    <p class="histnote" id="plannote"></p>
   </section>
     </div>
     <div class="panel" data-panel="settings" hidden>
@@ -819,6 +843,10 @@ const Civ3Parse = (() => {
 				defence: i32 (e + 88), attack: i32 (e + 96), bombard: i32 (e + 72),
 				// +120 upgrades to (may be another civilization's unique unit: the chain continues from it)
 				upgradeTo: i32 (e + 120),
+				// C3X UnitType: +104 population cost, +116 required advance (-1: none), +124..+132 required resources (-1: none),
+				// +144 civilizations that can build it (bit = RACE index), +156 class (0 land, 1 sea, 2 air)
+				popCost: i32 (e + 104), advReq: i32 (e + 116), resReq: [0, 1, 2].map ((j) => i32 (e + 124 + 4 * j)).filter ((x) => x >= 0),
+				availableTo: i32 (e + 144) >>> 0, unitClass: i32 (e + 156),
 				// +176 worker actions: road, mine or irrigate (0x4 | 0x20 | 0x40) make a worker; its work rate is the float 12
 				// bytes before the record's end (after the variable-length lists; Worker 1.0 in the default rules)
 				worker: (i32 (e + 176) & 0x64) !== 0, workRate: new DataView (b.buffer, b.byteOffset + e + 4 + i32 (e) - 12, 4).getFloat32 (0, true) })) : [],
@@ -1163,6 +1191,8 @@ const Civ3Parse = (() => {
 				// City_recompute_happiness 0x4BCFF0); all 0 when the city has no unhappy citizen. +1 base (working citizens
 				// past the difficulty's content number), +2 war weariness, +3..+8 other causes
 				unhappyCauses: Array.from (b.subarray (off + 152, off + 161)),
+				// Resources the city reaches from its civ's own sources, one bit per GOOD (imports not included)
+				resources: i32 (off + 132) >>> 0,
 				raw: { offset: off, specialistsPopd, finalTotal: i32 (off + 512), netShields: i32 (off + 508) }
 			};
 
@@ -1365,6 +1395,8 @@ const Civ3Parse = (() => {
 						c.coastal = near.length > 0;
 						c.river = b[tile (c.x, c.y) + 8] !== 0;
 						c.lake = near.some ((o) => bodySize[bodyOf (o)] <= 20);
+						// Ships need water of more than 20 tiles next to the city (GOG City_can_build_unit 0x4C05BB)
+						c.sea = near.some ((o) => bodySize[bodyOf (o)] > 20);
 						c.freshWater = c.river || c.lake;
 					}
 					result.tiles = true;
@@ -3639,8 +3671,8 @@ $('msreset').addEventListener ('click', () => {
 });
 
 // ---------- side menu: pages; Columns and Tiers open as a modal over the Cities page ----------
-const PANEL_TITLES = { summary: 'Summary', alerts: 'Alerts', milestones: 'Milestones', history: 'History', diplomacy: 'Diplomacy', governments: 'Governments', columns: 'Columns', tiers: 'Tiers', settings: 'Settings', diagnostics: 'Diagnostics' };
-const PANEL_CONTENT = { summary: 'summary', alerts: 'alerts', milestones: 'milestones', history: 'history', diplomacy: 'diplomacy', governments: 'governments', columns: 'viewedit', tiers: 'attnedit', settings: 'settingsbox', diagnostics: 'diagnostics' };
+const PANEL_TITLES = { summary: 'Summary', alerts: 'Alerts', milestones: 'Milestones', history: 'History', diplomacy: 'Diplomacy', governments: 'Governments', planner: 'Build planner', columns: 'Columns', tiers: 'Tiers', settings: 'Settings', diagnostics: 'Diagnostics' };
+const PANEL_CONTENT = { summary: 'summary', alerts: 'alerts', milestones: 'milestones', history: 'history', diplomacy: 'diplomacy', governments: 'governments', planner: 'planner', columns: 'viewedit', tiers: 'attnedit', settings: 'settingsbox', diagnostics: 'diagnostics' };
 const MODALS = new Set (['columns', 'tiers']);
 function panelOpen (key) { return ! $('drawer').hidden && state.panel === key; }
 function markNav (key) { for (const b of document.querySelectorAll ('#sidenav button')) b.classList.toggle ('active', b.dataset.open === key); }
@@ -3666,6 +3698,7 @@ function openPanel (key) {
   syncPanelNote ();
   if (key === 'history') drawHistory ();
   if (key === 'governments' && state.result && state.result.ok) renderGovernments (state.result);
+  if (key === 'planner' && state.result && state.result.ok) renderPlanner (state.result);
   fitTable ();
 }
 // Back to the Cities page (also closes a modal)
@@ -3684,7 +3717,7 @@ function showCities () { closePanel (); savePage ('cities'); }
 function syncPanelNote () {
   const key = state.panel; if (! key) return;
   const content = $(PANEL_CONTENT[key]), note = document.querySelector (`.panel[data-panel="${key}"] .panelnote`);
-  if (note) note.hidden = ! (content.hidden && ['summary', 'alerts', 'milestones', 'history', 'diplomacy', 'governments'].includes (key));
+  if (note) note.hidden = ! (content.hidden && ['summary', 'alerts', 'milestones', 'history', 'diplomacy', 'governments', 'planner'].includes (key));
 }
 for (const b of document.querySelectorAll ('#sidenav button')) b.addEventListener ('click', () => b.dataset.open === 'cities' ? showCities () : openPanel (b.dataset.open));
 $('drawerclose').addEventListener ('click', closePanel);
@@ -3741,6 +3774,94 @@ function renderGovernments (res) {
   sortTable ($('govtable'));
 }
 
+// Build planner: units per city for one unit type. The game keeps no extra shields: each turn the stored shields
+// grow by the city's shields and are capped at the cost (GOG 0x4B9A81), and a completed unit sets them to 0
+// (City_spawn_unit_if_done 0x4B8D08). So a unit takes ceil(cost / shields) turns and the rest is lost.
+const plannerPrefs = (() => { try { return JSON.parse (localStorage.getItem ('civ3viewer.planner') || '{}') || {}; } catch (e) { return {}; } }) ();
+function savePlannerPrefs () { try { localStorage.setItem ('civ3viewer.planner', JSON.stringify (plannerPrefs)); } catch (e) { /* ignore */ } }
+// Units your civilization can build (GOG City_can_build_unit 0x4C04E0): a positive cost, available to your
+// civilization (PRTO +144), its advance known, its resources reached (own sources only: imports aren't read), and no
+// unit up its upgrade chain buildable (the game then hides it as obsolete). Ships also need a city on the sea.
+function plannerUnits (res) {
+  const R = res.rules, known = res.knownTechs, race = res.playerRace;
+  const own = res.cities.reduce ((m, c) => m | c.resources, 0);
+  const allowed = (id) => { const u = R.units[id]; return !! u && u.cost > 0 && ((u.availableTo >>> race) & 1) === 1 && (u.advReq < 0 || known.has (u.advReq)); };
+  const haveRes = (id) => R.units[id].resReq.every ((g) => ((own >>> g) & 1) === 1);
+  const obsolete = (id) => { const seen = new Set ([id]); for (let k = R.units[id].upgradeTo; k >= 0 && ! seen.has (k); k = R.units[k] ? R.units[k].upgradeTo : -1) { seen.add (k); if (allowed (k) && haveRes (k)) return true; } return false; };
+  const names = new Set (), out = [];
+  R.units.forEach ((u, id) => { if (allowed (id) && ! obsolete (id) && ! names.has (u.name)) { names.add (u.name); out.push (id); } });
+  return out.sort ((a, b) => R.units[a].name.localeCompare (R.units[b].name));
+}
+function renderPlanner (res) {
+  const sec = $('planner');
+  sec.hidden = ! (res.rules && res.knownTechs && res.playerRace >= 0);
+  if (sec.hidden || ! panelOpen ('planner')) return;
+  const R = res.rules, ids = plannerUnits (res), game = gameIdOf (res) || '';
+  const sel = $('planunit');
+  sel.textContent = '';
+  for (const id of ids) sel.appendChild (Object.assign (document.createElement ('option'), { value: R.units[id].name, textContent: `${R.units[id].name} (${unitCostFor (res, id)})` }));
+  // Default: the unit the most cities build now, else the most expensive one
+  const counts = {}; for (const c of res.cities) if (c.buildType === 2 && ids.includes (c.buildId)) counts[c.buildId] = (counts[c.buildId] || 0) + 1;
+  const busiest = Object.keys (counts).sort ((a, b) => counts[b] - counts[a])[0];
+  const fallback = busiest !== undefined ? +busiest : ids.slice ().sort ((a, b) => R.units[b].cost - R.units[a].cost)[0];
+  let id = ids.find ((k) => R.units[k].name === plannerPrefs.unit);
+  if (id === undefined) id = fallback;
+  if (id === undefined) { $('planrows').textContent = ''; $('plantotal').textContent = 'No unit to build'; return; }
+  sel.value = R.units[id].name;
+  const u = R.units[id], cost = unitCostFor (res, id), horizon = Math.max (1, Math.min (200, +$('planturns').value || 10));
+  const off = new Set ((plannerPrefs.off && plannerPrefs.off[game]) || []);
+  $('planunitsth').textContent = `Units in ${horizon} turns`;
+  const body = $('planrows'); body.textContent = '';
+  const tot = { cities: 0, shields: 0, perTurn: 0, lost: 0, units: 0 };
+  const sea = u.unitClass === 1;
+  for (const c of res.cities) {
+    const s = c.production, noSea = sea && ! c.sea, can = s > 0 && ! noSea;
+    const t = can ? Math.ceil (cost / s) : null;
+    const same = c.buildType === 2 && c.buildId === id;
+    const first = can ? (same ? Math.max (1, Math.ceil ((cost - Math.min (c.shieldsStored, cost)) / s)) : t) : null;
+    const inTurns = can && first <= horizon ? 1 + Math.floor ((horizon - first) / t) : 0;
+    const lost = can ? t * s - cost : null;
+    const faster = can && t > 1 ? Math.ceil (cost / (t - 1)) - s : null;
+    const missing = u.resReq.filter ((g) => ((c.resources >>> g) & 1) === 0).map ((g) => R.goods[g] ? R.goods[g].name : '?');
+    const use = can && ! off.has (c.id);
+    if (use) { tot.cities++; tot.shields += s; tot.perTurn += 1 / t; tot.lost += lost / t; tot.units += inTurns; }
+    const tr = document.createElement ('tr');
+    const box = Object.assign (document.createElement ('input'), { type: 'checkbox', checked: use, disabled: ! can });
+    box.addEventListener ('change', () => {
+      const list = new Set ((plannerPrefs.off && plannerPrefs.off[game]) || []);
+      if (box.checked) list.delete (c.id); else list.add (c.id);
+      plannerPrefs.off = { ...(plannerPrefs.off || {}), [game]: [...list] }; savePlannerPrefs (); renderPlanner (state.result);
+    });
+    const td0 = document.createElement ('td'); td0.dataset.sort = use ? 1 : 0; td0.appendChild (box); tr.appendChild (td0);
+    const now = c.buildCost ? `${c.buildName} ${Math.min (c.shieldsStored, c.buildCost)}/${c.buildCost}` : c.buildName;
+    const cells = [
+      [c.name, 'l'], [s],
+      [now, 'l' + (same ? ' green' : '')],
+      [noSea ? 'no sea' : (t === null ? '–' : t), noSea ? 'dim' : ''],
+      [lost === null ? '–' : lost, lost > 0 ? 'amber' : ''],
+      [faster === null ? '–' : '+' + faster, faster !== null && faster <= 2 ? 'green' : ''],
+      [can ? inTurns : '–'],
+      [missing.join (', '), 'l amber']
+    ];
+    for (const [v, cl] of cells) tr.appendChild (Object.assign (document.createElement ('td'), { textContent: v, className: cl || '' }));
+    if (! use) tr.classList.add ('dim');
+    tr.title = same ? `Builds ${u.name} now: the first one in ${first} turn${first === 1 ? '' : 's'}` : '';
+    body.appendChild (tr);
+  }
+  const f2 = (v) => v.toFixed (2);
+  $('plantotal').textContent = `${tot.units} ${u.name} in ${horizon} turns · ${f2 (tot.perTurn)} per turn from ${tot.cities} cities (${tot.shields} shields) · ` +
+    `without the loss ${f2 (tot.shields / cost)} · lost ${tot.lost.toFixed (1)} shields per turn`;
+  $('plannote').textContent = `${u.name}: ${cost} shields${u.resReq.length ? `, needs ${u.resReq.map ((g) => R.goods[g] ? R.goods[g].name : '?').join (' and ')}` : ''}${sea ? ', only in cities on the sea' : ''}. ` +
+    'The game keeps no extra shields: each unit takes cost ÷ shields turns, rounded up, and the rest is lost. ' +
+    'Not included: a switch from another build (its stored shields), growth or new tiles during the turns, hurrying, and imported resources (the unit list and the Missing column use your own sources only).';
+  sortTable ($('plantable'));
+}
+// A unit's cost for you: the rules' cost, halved (rounded up) with accelerated production
+function unitCostFor (res, id) { const c = res.rules.units[id].cost; return res.accelerated ? Math.ceil (c / 2) : c; }
+$('planunit').addEventListener ('change', () => { plannerPrefs.unit = $('planunit').value; savePlannerPrefs (); renderPlanner (state.result); });
+$('planturns').addEventListener ('input', () => renderPlanner (state.result));
+$('planall').addEventListener ('click', () => { const g = gameIdOf (state.result) || ''; if (plannerPrefs.off) delete plannerPrefs.off[g]; savePlannerPrefs (); renderPlanner (state.result); });
+
 // Diplomacy and Governments tables: click a column name to sort, again to reverse; kept across saves and reloads.
 // A cell sorts by its data-sort value (lists: their length; attitude: its score), else by its number, else its text.
 // Empty cells go last either way.
@@ -3765,7 +3886,8 @@ function sortTable (table) {
   });
   for (const r of rows) body.appendChild (r.tr);
 }
-for (const table of [$('diplotable'), $('govtable')]) {
+if (! tableSorts.plantable) tableSorts.plantable = { col: 2, dir: -1 }; // the planner starts with the most shields first
+for (const table of [$('diplotable'), $('govtable'), $('plantable')]) {
   const go = (th) => {
     const col = th.cellIndex, s = tableSorts[table.id];
     // First click: numbers largest first, text A to Z
@@ -3937,7 +4059,7 @@ function render () {
   syncPanelNote ();
   const COLS = visibleColumns ();
   renderViewPicker ();
-  syncSlider (); syncGov (); renderGovernments (res);
+  syncSlider (); syncGov (); renderGovernments (res); renderPlanner (res);
   const nTicks = tickCount () + (triedRates () ? 1 : 0) + (triedGov () !== null ? 1 : 0);
   $('resetwhatif').hidden = nTicks === 0;
   $('resetwhatif').textContent = `Reset what-ifs (${nTicks})`;
