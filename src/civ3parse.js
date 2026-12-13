@@ -886,10 +886,10 @@ const Civ3Parse = (() => {
 			// Resources a civ reaches from its own sources (GOOD +60 class: 1 luxury, 2 strategic), with its source count
 			const sourcesOf = (p, k) => result.resourceTiles ? ((result.resourceTiles[p] || {})[k] || 0) : null;
 			const reached = (p, type) => rules.goods.map ((g, k) => g.type === type && ((resMask[p] >>> k) & 1) ? { name: g.name, k, sources: sourcesOf (p, k) } : null).filter (Boolean);
-			// What 'from' can sell 'to': reached by 'from', not by 'to'. An AI needs a spare source (2 or more; unknown count:
-			// listed); you can sell your last one (checked in-game)
+			// What 'from' can sell 'to': reached by 'from', not by 'to', with a spare source (2 or more). An AI doesn't sell its
+			// last source, and the player keeps theirs; an unknown count isn't listed
 			const sellable = (from, to, type) => { const theirs = new Set (reached (to, type).map ((x) => x.k));
-				return reached (from, type).filter ((x) => ! theirs.has (x.k) && (from === player || x.sources === null || x.sources >= 2)); };
+				return reached (from, type).filter ((x) => ! theirs.has (x.k) && x.sources !== null && x.sources >= 2); };
 			// Net gold per turn of a player (GOG Leader_compute_income 0x55DD50): cities' gold with tax collectors + gold per
 			// turn received - paid (living players only) - building upkeep - unit support. Unit support (0x55D310): an AI
 			// player gets DIFF +92 more free units, and DIFF +96 per city. Left out: a per-city term (City +624 in memory) and

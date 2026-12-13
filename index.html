@@ -534,8 +534,8 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <th class="l" title="Luxuries they have 2 or more sources of (nobody sells their last one) and you don't have">Luxuries you can buy</th>
       <th class="l" title="Strategic resources they have 2 or more sources of and you don't have">Resources you can buy</th>
       <th class="l" title="Techs you know that they can receive: they know the prerequisites and the tech's era isn't later than theirs">Techs you can sell</th>
-      <th class="l" title="Luxuries you have and they don't (you can sell your last one). Ones you already give them still show: current deals aren't read">Luxuries you can sell</th>
-      <th class="l" title="Strategic resources you have and they don't (you can sell your last one)">Resources you can sell</th>
+      <th class="l" title="Luxuries you have 2 or more sources of and they don't. Ones you already give them still show: current deals aren't read">Luxuries you can sell</th>
+      <th class="l" title="Strategic resources you have 2 or more sources of and they don't">Resources you can sell</th>
       <th title="Gold in their treasury: the most they can pay at once">Treasury</th>
       <th title="The most gold per turn they agree to pay in a deal: their net gold per turn − their cities − 1. Point at a value for the parts">Most gold per turn</th>
     </tr></thead><tbody id="diplorows"></tbody></table></div>
@@ -1635,10 +1635,10 @@ const Civ3Parse = (() => {
 			// Resources a civ reaches from its own sources (GOOD +60 class: 1 luxury, 2 strategic), with its source count
 			const sourcesOf = (p, k) => result.resourceTiles ? ((result.resourceTiles[p] || {})[k] || 0) : null;
 			const reached = (p, type) => rules.goods.map ((g, k) => g.type === type && ((resMask[p] >>> k) & 1) ? { name: g.name, k, sources: sourcesOf (p, k) } : null).filter (Boolean);
-			// What 'from' can sell 'to': reached by 'from', not by 'to'. An AI needs a spare source (2 or more; unknown count:
-			// listed); you can sell your last one (checked in-game)
+			// What 'from' can sell 'to': reached by 'from', not by 'to', with a spare source (2 or more). An AI doesn't sell its
+			// last source, and the player keeps theirs; an unknown count isn't listed
 			const sellable = (from, to, type) => { const theirs = new Set (reached (to, type).map ((x) => x.k));
-				return reached (from, type).filter ((x) => ! theirs.has (x.k) && (from === player || x.sources === null || x.sources >= 2)); };
+				return reached (from, type).filter ((x) => ! theirs.has (x.k) && x.sources !== null && x.sources >= 2); };
 			// Net gold per turn of a player (GOG Leader_compute_income 0x55DD50): cities' gold with tax collectors + gold per
 			// turn received - paid (living players only) - building upkeep - unit support. Unit support (0x55D310): an AI
 			// player gets DIFF +92 more free units, and DIFF +96 per city. Left out: a per-city term (City +624 in memory) and
@@ -3427,7 +3427,7 @@ function tradeCells (p) {
     : [xs.join (', '), 'l wrap ' + (noTrade ? 'dim' : xs.length ? tone : ''), noTrade, xs.length];
   // Resources: the source count in the hover text (tiles in their borders; the game also needs a road connection)
   const goods = (xs, tone) => [xs.map ((x) => x.name).join (', '), 'l wrap ' + (noTrade ? 'dim' : xs.length ? tone : ''),
-    [...xs.map ((x) => `${x.name}: ${x.sources ?? '?'} sources`), noTrade].filter (Boolean).join ('\n'), xs.length];
+    [...xs.map ((x) => `${x.name}: ${x.sources} sources`), noTrade].filter (Boolean).join ('\n'), xs.length];
   return [
     list (p.techsTheyGive, 'green'), goods (p.luxBuy, 'green'), goods (p.resBuy, 'green'),
     list (p.techsYouGive, ''), goods (p.luxSell, ''), goods (p.resSell, ''),
