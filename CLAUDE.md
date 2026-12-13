@@ -104,10 +104,13 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
   (0x437F80; none in the default rules). No embassy needed (confirmed in-game). Luxuries: CITY +132 = bitmask of GOOD
   (+60 class: 1 luxury) a city reaches from its civ's own sources, imports not included; France shows only Dyes
   (confirmed in-game). Strategic resources: GOOD +60 class 2. An AI sells a resource only with a spare source: the game keeps
-  per civ a byte of sources − 1 (Leader +5656, readers add 1; trade check exe 0x55EAE0); the viewer counts resource tiles
-  (TILE +12) in the civ's borders (TILE +9) linked to one of its cities by road, railroad, river or city tiles (the game's
-  per-tile connected_city_ids, Tile +110, aren't in the save; rivers assumed to connect; harbours not followed). You can sell your last one (confirmed in-game), but the Diplomacy columns list a good on
-  either side only with 2 or more sources.
+  per civ a byte of available sources − 1 (Leader +5656, readers add 1; trade check exe 0x55EAE0). The save holds it after
+  the fixed LEAD part (Leader load 0x5599A7..0x559B55): GOOD count × 96 bytes (Leader +5652), GOOD count bytes (+5656),
+  then 5 arrays of LEAD +392 ints, then the CULT record. Byte + 1 = connected source tiles − the resource's exports on
+  4 saves with default rules: 192 of 195 (the other 3: a tile the road estimate below counts and the game doesn't);
+  left out: strategic resources the civ can't use yet (byte 0). Fallback without the bytes: resource tiles (TILE +12) in the civ's borders (TILE +9) linked to one of its
+  cities by road, railroad, river or city tiles (rivers assumed to connect; harbours not followed). You can sell your
+  last one (confirmed in-game), but the Diplomacy columns list a good on either side only with 2 or more available.
   Treasury = LEAD +48 + +52 (`Leader_set_treasury` 0x4C2350; France 100, confirmed in-game). 0x55DA60 caps only the gold per turn
   that you offer. An AI refuses to pay more gold per turn than its net gold per turn − its cities − 1
   (`Leader_consider_trade` 0x440EE0; each gold per turn counts 18 in its deal value): France 80 − 12 − 1 = 67, confirmed
@@ -162,9 +165,11 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
 - War weariness: Police Station (−size/4), Universal Suffrage (−1 per city) and the +size/4 content for an enemy that
   declared war on you are read from the exe, not seen on a save.
 
-- Attitude doesn't count resource deals (−5, helper 0x55E8E0: a table behind leader +5652, 96 bytes per entry, 3 per
-  player). Its save layout is unknown: it isn't in the data after each LEAD in the memory layout. To locate it: two saves of
-  one turn, before and after a single resource trade with one AI.
+- Attitude doesn't count resource deals (−5, helper 0x55E8E0 reads Leader +5652). The save holds that table (see Trade
+  above): per GOOD, 32 entries of 3 bytes, one per civ. Seen on the saves, not confirmed in-game: in civ X's row, entry j
+  byte 0 set without byte 1 = X exports the resource to j (it matches the count byte); bytes 0 and 1 = X imports it from
+  j under a deal (j = X: own source); byte 1 alone = unknown (an import that doesn't reduce the seller's count); byte 2 =
+  1 for every living civ.
 
 ## Ideas (not started)
 - **Unit targets for milestones.** The viewer reads UNIT records (checked against LEAD +376/+380); milestones could use them.

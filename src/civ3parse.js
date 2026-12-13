@@ -883,11 +883,26 @@ const Civ3Parse = (() => {
 			const canReceive = (lo, p, t) => ! knows (p, t) && ! rules.techs[t].noTrade && rules.techs[t].era <= i32 (lo + 224) &&
 				rules.techs[t].prereqs.every ((x) => knows (p, x));
 			const tradeTechs = (from, to, toLead) => techsOk ? rules.techs.map ((t, k) => knows (from, k) && canReceive (toLead, to, k) ? t.name : null).filter (Boolean) : null;
-			// Resources a civ reaches from its own sources (GOOD +60 class: 1 luxury, 2 strategic), with its source count
-			const sourcesOf = (p, k) => result.resourceTiles ? ((result.resourceTiles[p] || {})[k] || 0) : null;
+			// Resources a civ reaches from its own sources (GOOD +60 class: 1 luxury, 2 strategic), with its source count.
+			// The count is the game's own (Leader +5656, one byte per GOOD: available sources − 1; trade check exe 0x55EAE0),
+			// stored after the fixed LEAD part. The Leader load (GOG 0x5599A7..0x559B55) reads, in order: GOOD count × 96 bytes
+			// (Leader +5652), GOOD count bytes (+5656), then 5 arrays of LEAD +392 ints; the CULT record follows. Checked on 4
+			// saves: byte + 1 = connected source tiles − the resource's exports (192 of 195; details in CLAUDE.md). Without the bytes: the source tiles below.
+			const G = rules.goods.length;
+			const countBytes = (p) => {
+				const lo = leadOf[p], k = leads.indexOf (lo); if (lo === undefined) return null;
+				const c = culs.find ((x) => x > lo && (k + 1 >= leads.length || x < leads[k + 1])), n = i32 (lo + 392);
+				const end = c === undefined ? -1 : c - 20 * n;
+				return n >= 0 && end - 97 * G >= lo + 8 + i32 (lo + 4) ? b.subarray (end - G, end) : null;
+			};
+			const counts = {};
+			const sourcesOf = (p, k) => {
+				if (! (p in counts)) counts[p] = countBytes (p);
+				return counts[p] ? counts[p][k] + 1 : result.resourceTiles ? ((result.resourceTiles[p] || {})[k] || 0) : null;
+			};
 			const reached = (p, type) => rules.goods.map ((g, k) => g.type === type && ((resMask[p] >>> k) & 1) ? { name: g.name, k, sources: sourcesOf (p, k) } : null).filter (Boolean);
-			// What 'from' can sell 'to': reached by 'from', not by 'to', with a spare source (2 or more). An AI doesn't sell its
-			// last source, and the player keeps theirs; an unknown count isn't listed
+			// What 'from' can sell 'to': reached by 'from', not by 'to', with a spare source (2 or more available). An AI doesn't
+			// sell its last source, and the player keeps theirs; an unknown count isn't listed
 			const sellable = (from, to, type) => { const theirs = new Set (reached (to, type).map ((x) => x.k));
 				return reached (from, type).filter ((x) => ! theirs.has (x.k) && x.sources !== null && x.sources >= 2); };
 			// Net gold per turn of a player (GOG Leader_compute_income 0x55DD50): cities' gold with tax collectors + gold per

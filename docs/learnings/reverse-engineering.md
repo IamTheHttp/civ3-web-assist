@@ -13,7 +13,7 @@
   `QueryCiv3/SavSections/*.cs`, read with `gh api .../contents/...`. WebFetch is blocked for these hosts by a local
   domain guard; `gh` works.
 - **Save vs memory:** a LEAD record's offset = C3X `Leader` memory offset − 20 (the LEAD record covers memory +28..+5560;
-  later leader data, e.g. the resource-deal table pointer at +5652, isn't in it). City records do **not** follow the
+  later leader data follows it as variable-length arrays: the Leader load 0x559400.. reads them, e.g. +5652 and +5656 per GOOD, see CLAUDE.md Trade). City records do **not** follow the
   memory layout (a naive mapping for the rally point read the next "CITY" header). Rules in memory: BLDG (272 bytes) and
   PRTO (312) use the BIQ offsets; GOVT fields after the per-government gap sit 76 bytes earlier than in the BIQ (memory
   +464 = BIQ +540); RACE in memory is fixed (2420 bytes: culture group +2316, aggression +2328, shunned +2336,
