@@ -168,8 +168,9 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
 - Attitude doesn't count resource deals (−5, helper 0x55E8E0 reads Leader +5652). The save holds that table (see Trade
   above): per GOOD, 32 entries of 3 bytes, one per civ. Seen on the saves, not confirmed in-game: in civ X's row, entry j
   byte 0 set without byte 1 = X exports the resource to j (it matches the count byte); bytes 0 and 1 = X imports it from
-  j under a deal (j = X: own source); byte 1 alone = unknown (an import that doesn't reduce the seller's count); byte 2 =
-  1 for every living civ.
+  j under a deal (j = X: own source; the Diplomacy columns hide a good the buyer imports this way); byte 1 alone = unknown:
+  it doesn't reduce the seller's count, a civ can have it from 2 civs for one resource, and the Maya save has it between
+  you and the Celts while at war; byte 2 = 1 for every living civ.
 
 ## Ideas (not started)
 - **Unit targets for milestones.** The viewer reads UNIT records (checked against LEAD +376/+380); milestones could use them.

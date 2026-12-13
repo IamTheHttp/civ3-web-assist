@@ -889,22 +889,26 @@ const Civ3Parse = (() => {
 			// (Leader +5652), GOOD count bytes (+5656), then 5 arrays of LEAD +392 ints; the CULT record follows. Checked on 4
 			// saves: byte + 1 = connected source tiles − the resource's exports (192 of 195; details in CLAUDE.md). Without the bytes: the source tiles below.
 			const G = rules.goods.length;
-			const countBytes = (p) => {
-				const lo = leadOf[p], k = leads.indexOf (lo); if (lo === undefined) return null;
+			const tables = {}; // player -> { rows: Leader +5652, counts: Leader +5656 } or null
+			const tableOf = (p) => {
+				if (p in tables) return tables[p];
+				const lo = leadOf[p], k = leads.indexOf (lo); if (lo === undefined) return (tables[p] = null);
 				const c = culs.find ((x) => x > lo && (k + 1 >= leads.length || x < leads[k + 1])), n = i32 (lo + 392);
 				const end = c === undefined ? -1 : c - 20 * n;
-				return n >= 0 && end - 97 * G >= lo + 8 + i32 (lo + 4) ? b.subarray (end - G, end) : null;
+				return (tables[p] = n >= 0 && end - 97 * G >= lo + 8 + i32 (lo + 4) ? { rows: end - 97 * G, counts: end - G } : null);
 			};
-			const counts = {};
-			const sourcesOf = (p, k) => {
-				if (! (p in counts)) counts[p] = countBytes (p);
-				return counts[p] ? counts[p][k] + 1 : result.resourceTiles ? ((result.resourceTiles[p] || {})[k] || 0) : null;
-			};
+			const sourcesOf = (p, k) => { const t = tableOf (p);
+				return t ? b[t.counts + k] + 1 : result.resourceTiles ? ((result.resourceTiles[p] || {})[k] || 0) : null; };
+			// Imports: in a civ's Leader +5652 row of a GOOD (32 entries of 3 bytes, one per civ), bytes 0 and 1 both set at
+			// another civ's entry; the seller's count drops by it (CLAUDE.md, Open items). CITY +132 leaves imports out.
+			const imports = (p, k) => { const t = tableOf (p), r = t ? t.rows + 96 * k : 0;
+				if (t) for (let j = 0; j < 32; j++) if (j !== p && b[r + 3 * j] && b[r + 3 * j + 1]) return true;
+				return false; };
 			const reached = (p, type) => rules.goods.map ((g, k) => g.type === type && ((resMask[p] >>> k) & 1) ? { name: g.name, k, sources: sourcesOf (p, k) } : null).filter (Boolean);
-			// What 'from' can sell 'to': reached by 'from', not by 'to', with a spare source (2 or more available). An AI doesn't
-			// sell its last source, and the player keeps theirs; an unknown count isn't listed
+			// What 'from' can sell 'to': reached by 'from', neither reached nor imported by 'to', with a spare source (2 or more
+			// available). An AI doesn't sell its last source, and the player keeps theirs; an unknown count isn't listed
 			const sellable = (from, to, type) => { const theirs = new Set (reached (to, type).map ((x) => x.k));
-				return reached (from, type).filter ((x) => ! theirs.has (x.k) && x.sources !== null && x.sources >= 2); };
+				return reached (from, type).filter ((x) => ! theirs.has (x.k) && ! imports (to, x.k) && x.sources !== null && x.sources >= 2); };
 			// Net gold per turn of a player (GOG Leader_compute_income 0x55DD50): cities' gold with tax collectors + gold per
 			// turn received - paid (living players only) - building upkeep - unit support. Unit support (0x55D310): an AI
 			// player gets DIFF +92 more free units, and DIFF +96 per city. Left out: a per-city term (City +624 in memory) and

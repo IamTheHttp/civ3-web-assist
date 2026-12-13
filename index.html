@@ -531,11 +531,11 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <th class="l" title="Civilizations allied with you against them">Your allies against them</th>
       <th class="l">Allied against you with</th>
       <th class="l" title="Techs they know that you can receive in the trade screen: you know the prerequisites and the tech's era isn't later than yours">Techs you can buy</th>
-      <th class="l" title="Luxuries they have 2 or more of after their exports (nobody sells their last one) and you don't have">Luxuries you can buy</th>
-      <th class="l" title="Strategic resources they have 2 or more of after their exports and you don't have">Resources you can buy</th>
+      <th class="l" title="Luxuries they have 2 or more of after their exports (nobody sells their last one) and you neither have nor import">Luxuries you can buy</th>
+      <th class="l" title="Strategic resources they have 2 or more of after their exports and you neither have nor import">Resources you can buy</th>
       <th class="l" title="Techs you know that they can receive: they know the prerequisites and the tech's era isn't later than theirs">Techs you can sell</th>
-      <th class="l" title="Luxuries you have 2 or more of after your exports and they don't. Ones you already give them still show: imports aren't read">Luxuries you can sell</th>
-      <th class="l" title="Strategic resources you have 2 or more of after your exports and they don't">Resources you can sell</th>
+      <th class="l" title="Luxuries you have 2 or more of after your exports and they neither have nor import">Luxuries you can sell</th>
+      <th class="l" title="Strategic resources you have 2 or more of after your exports and they neither have nor import">Resources you can sell</th>
       <th title="Gold in their treasury: the most they can pay at once">Treasury</th>
       <th title="The most gold per turn they agree to pay in a deal: their net gold per turn − their cities − 1. Point at a value for the parts">Most gold per turn</th>
     </tr></thead><tbody id="diplorows"></tbody></table></div>
@@ -1638,22 +1638,26 @@ const Civ3Parse = (() => {
 			// (Leader +5652), GOOD count bytes (+5656), then 5 arrays of LEAD +392 ints; the CULT record follows. Checked on 4
 			// saves: byte + 1 = connected source tiles − the resource's exports (192 of 195; details in CLAUDE.md). Without the bytes: the source tiles below.
 			const G = rules.goods.length;
-			const countBytes = (p) => {
-				const lo = leadOf[p], k = leads.indexOf (lo); if (lo === undefined) return null;
+			const tables = {}; // player -> { rows: Leader +5652, counts: Leader +5656 } or null
+			const tableOf = (p) => {
+				if (p in tables) return tables[p];
+				const lo = leadOf[p], k = leads.indexOf (lo); if (lo === undefined) return (tables[p] = null);
 				const c = culs.find ((x) => x > lo && (k + 1 >= leads.length || x < leads[k + 1])), n = i32 (lo + 392);
 				const end = c === undefined ? -1 : c - 20 * n;
-				return n >= 0 && end - 97 * G >= lo + 8 + i32 (lo + 4) ? b.subarray (end - G, end) : null;
+				return (tables[p] = n >= 0 && end - 97 * G >= lo + 8 + i32 (lo + 4) ? { rows: end - 97 * G, counts: end - G } : null);
 			};
-			const counts = {};
-			const sourcesOf = (p, k) => {
-				if (! (p in counts)) counts[p] = countBytes (p);
-				return counts[p] ? counts[p][k] + 1 : result.resourceTiles ? ((result.resourceTiles[p] || {})[k] || 0) : null;
-			};
+			const sourcesOf = (p, k) => { const t = tableOf (p);
+				return t ? b[t.counts + k] + 1 : result.resourceTiles ? ((result.resourceTiles[p] || {})[k] || 0) : null; };
+			// Imports: in a civ's Leader +5652 row of a GOOD (32 entries of 3 bytes, one per civ), bytes 0 and 1 both set at
+			// another civ's entry; the seller's count drops by it (CLAUDE.md, Open items). CITY +132 leaves imports out.
+			const imports = (p, k) => { const t = tableOf (p), r = t ? t.rows + 96 * k : 0;
+				if (t) for (let j = 0; j < 32; j++) if (j !== p && b[r + 3 * j] && b[r + 3 * j + 1]) return true;
+				return false; };
 			const reached = (p, type) => rules.goods.map ((g, k) => g.type === type && ((resMask[p] >>> k) & 1) ? { name: g.name, k, sources: sourcesOf (p, k) } : null).filter (Boolean);
-			// What 'from' can sell 'to': reached by 'from', not by 'to', with a spare source (2 or more available). An AI doesn't
-			// sell its last source, and the player keeps theirs; an unknown count isn't listed
+			// What 'from' can sell 'to': reached by 'from', neither reached nor imported by 'to', with a spare source (2 or more
+			// available). An AI doesn't sell its last source, and the player keeps theirs; an unknown count isn't listed
 			const sellable = (from, to, type) => { const theirs = new Set (reached (to, type).map ((x) => x.k));
-				return reached (from, type).filter ((x) => ! theirs.has (x.k) && x.sources !== null && x.sources >= 2); };
+				return reached (from, type).filter ((x) => ! theirs.has (x.k) && ! imports (to, x.k) && x.sources !== null && x.sources >= 2); };
 			// Net gold per turn of a player (GOG Leader_compute_income 0x55DD50): cities' gold with tax collectors + gold per
 			// turn received - paid (living players only) - building upkeep - unit support. Unit support (0x55D310): an AI
 			// player gets DIFF +92 more free units, and DIFF +96 per city. Left out: a per-city term (City +624 in memory) and
