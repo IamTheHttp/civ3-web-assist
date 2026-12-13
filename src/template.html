@@ -413,7 +413,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
         <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture against yours, war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse.</dd>
-        <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the two lists filter. <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
+        <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
 
@@ -484,6 +484,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <input id="alertsearch" type="search" placeholder="Search alerts: a city, starving, aqueduct…" aria-label="Search alerts">
       <select id="alertsev" aria-label="Severity"><option value="">Red and yellow</option><option value="red">Red only</option><option value="yellow">Yellow only</option></select>
       <select id="alertkind" aria-label="Alert"></select>
+      <select id="alerttier" aria-label="Tier" title="City tier (see Tiers on the Cities page)"></select>
       <button id="alertclear" type="button" hidden>Clear filters</button>
       <span class="sub" id="alertshown"></span>
     </div>
@@ -1935,7 +1936,7 @@ function collectAlerts (res, prefs) {
   const building = (c, id) => c.buildType === 1 && c.buildId === id;
   const canLift = (c) => ! rules || (capIds (c).length > 0 && ! capIds (c).some ((id) => building (c, id)));
   const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const add = (kind, c, detail, tip) => out.push ({ id: `${kind}|${c.id}|${c.name}`, kind, who: c.name, city: true, detail, tip });
+  const add = (kind, c, detail, tip) => out.push ({ id: `${kind}|${c.id}|${c.name}`, kind, who: c.name, city: true, tier: tierOf (c), detail, tip });
   for (const c of cs) {
     if (c.disorder) add ('disorder', c, `${c.unhappy} unhappy, ${c.happy} happy: no production, commerce or growth`);
     else if (c.unhappy > c.happy) add ('riot', c, `${c.unhappy} unhappy, ${c.happy} happy`);
@@ -1995,16 +1996,25 @@ function renderAlerts (res) {
     for (const k of ALERT_KINDS) { const n = active.filter ((a) => a.kind === k.key).length; if (n) kindSel.appendChild (el ('option', { value: k.key, textContent: `${k.name} (${n})` })); }
     kindSel.value = [...kindSel.options].some ((o) => o.value === keep) ? keep : ''; }
   const fKind = kindSel.value;
+  // Tier filter: the city tiers (see Tiers), with their alert counts; civilization alerts have no tier
+  const tierSel = $('alerttier');
+  { const keep = tierSel.value; tierSel.textContent = '';
+    tierSel.appendChild (el ('option', { value: '', textContent: 'Every tier' }));
+    state.attention.tiers.forEach ((t, k) => { const n = active.filter ((a) => a.tier === k).length; tierSel.appendChild (el ('option', { value: String (k), textContent: `${t.name} (${n})` })); });
+    tierSel.value = [...tierSel.options].some ((o) => o.value === keep) ? keep : ''; }
+  const fTier = tierSel.value === '' ? null : +tierSel.value;
+  const tierText = (a) => a.tier === undefined ? '' : tierName (a.tier);
   const sev = (a) => sevOf (kinds.get (a.kind), prefs);
-  const text = (a) => fold (`${kinds.get (a.kind).name} ${a.who} ${a.detail || ''} ${sev (a)}`);
+  const text = (a) => fold (`${kinds.get (a.kind).name} ${a.who} ${tierText (a)} ${a.detail || ''} ${sev (a)}`);
   const srt = state.alertSort || (state.alertSort = { key: 'alert', dir: 1 });
   const byKey = {
     alert: (a, b) => rank (a) - rank (b) || a.who.localeCompare (b.who),
     sev: (a, b) => (sev (a) === sev (b) ? 0 : sev (a) === 'red' ? -1 : 1) || rank (a) - rank (b) || a.who.localeCompare (b.who),
     who: (a, b) => a.who.localeCompare (b.who) || rank (a) - rank (b),
+    tier: (a, b) => (a.tier ?? 99) - (b.tier ?? 99) || rank (a) - rank (b) || a.who.localeCompare (b.who),
     detail: (a, b) => (a.detail || '').localeCompare (b.detail || '', undefined, { numeric: true }) || rank (a) - rank (b),
   };
-  const shown = active.filter ((a) => (! fSev || sev (a) === fSev) && (! fKind || a.kind === fKind) && words.every ((w) => text (a).includes (w)))
+  const shown = active.filter ((a) => (! fSev || sev (a) === fSev) && (! fKind || a.kind === fKind) && (fTier === null || a.tier === fTier) && words.every ((w) => text (a).includes (w)))
     .sort ((a, b) => srt.dir * byKey[srt.key] (a, b));
 
   const bar = $('alertbar'); bar.textContent = '';
@@ -2046,7 +2056,7 @@ function renderAlerts (res) {
     for (const a of shown) {
       const { k, sev, who, acts } = parts (a);
       list.appendChild (el ('div', { className: `toast sev-${sev}`, title: a.tip || '' }, [
-        el ('div', { className: 'body' }, [el ('div', { className: 'kind', textContent: k.name }), el ('div', { className: 'what' }, [who]),
+        el ('div', { className: 'body' }, [el ('div', { className: 'kind', textContent: k.name }), el ('div', { className: 'what' }, [who, ...(a.tier === undefined ? [] : [el ('span', { className: 'sub', textContent: ` · ${tierText (a)}` })])]),
           ...(a.detail ? [el ('div', { className: 'detail', textContent: a.detail })] : [])]), acts]));
     }
   } else if (shown.length) {
@@ -2057,10 +2067,11 @@ function renderAlerts (res) {
       tb.appendChild (el ('tr', { className: `sev-${sev}${first && grouped ? ' first' : ''}`, title: a.tip || '' }, [
         el ('td', { className: 'sevcol', title: sev === 'red' ? 'Red' : 'Yellow' }, [el ('span', { className: 'dot' })]),
         el ('td', { className: 'l kind', textContent: first || ! grouped ? k.name : '' }), el ('td', { className: 'l' }, [who]),
+        el ('td', { className: 'l', textContent: tierText (a) }),
         el ('td', { className: 'l detail', textContent: a.detail || '' }), el ('td', {}, [acts])]));
     });
     list.appendChild (el ('div', { className: 'diplowrap' }, [el ('table', { className: 'diplo alerttable' }, [
-      el ('thead', {}, [el ('tr', {}, [['sev', '●', 'Severity'], ['alert', 'Alert'], ['who', 'City or civilization'], ['detail', 'Detail'], [null, '']].map (([key, t, tip]) => {
+      el ('thead', {}, [el ('tr', {}, [['sev', '●', 'Severity'], ['alert', 'Alert'], ['who', 'City or civilization'], ['tier', 'Tier', 'city tier'], ['detail', 'Detail'], [null, '']].map (([key, t, tip]) => {
         if (! key) return el ('th', {});
         const on = srt.key === key, th = el ('th', { className: 'l' + (key === 'sev' ? ' sevcol' : ''), textContent: t, tabIndex: 0, title: `Sort by ${tip || t.toLowerCase ()}` });
         th.setAttribute ('aria-sort', on ? (srt.dir > 0 ? 'ascending' : 'descending') : 'none');
@@ -2098,12 +2109,13 @@ function renderAlertSettings () {
   box.appendChild (el ('div', { className: 'asgroup' }, [el ('h3', { textContent: 'Ignore' }), num ('snooze', 'Ignore hides an alert for this many turns:', 'Turns an ignored alert stays hidden')]));
 }
 $('alertsetclose').addEventListener ('click', () => $('alertsettings').close ());
-const syncAlertFilters = () => { $('alertclear').hidden = ! ($('alertsearch').value || $('alertsev').value || $('alertkind').value); if (state.result && state.result.ok) renderAlerts (state.result); };
+const syncAlertFilters = () => { $('alertclear').hidden = ! ($('alertsearch').value || $('alertsev').value || $('alertkind').value || $('alerttier').value); if (state.result && state.result.ok) renderAlerts (state.result); };
 $('alertsearch').addEventListener ('input', syncAlertFilters);
 $('alertsearch').addEventListener ('keydown', (e) => { if (e.key === 'Escape' && $('alertsearch').value) { $('alertsearch').value = ''; syncAlertFilters (); } });
 $('alertsev').addEventListener ('change', syncAlertFilters);
 $('alertkind').addEventListener ('change', syncAlertFilters);
-$('alertclear').addEventListener ('click', () => { $('alertsearch').value = ''; $('alertsev').value = ''; $('alertkind').value = ''; syncAlertFilters (); });
+$('alerttier').addEventListener ('change', syncAlertFilters);
+$('alertclear').addEventListener ('click', () => { $('alertsearch').value = ''; $('alertsev').value = ''; $('alertkind').value = ''; $('alerttier').value = ''; syncAlertFilters (); });
 
 function renderDiplomacy (res) {
   const ps = res.players || [];
