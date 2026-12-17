@@ -968,6 +968,24 @@ const Civ3Parse = (() => {
 					income: netGold (o), maxGpt: Math.max (0, netGold (o).net - cities - 1)
 				});
 			});
+			// Who holds each luxury and strategic resource, among you and the living civs you have met. Own sources: CITY +132
+			// (what the civ's cities reach), with the count available after exports. Imports: the Leader +5652 row (bytes 0
+			// and 1 at the seller's entry; seen on the saves, not confirmed in-game), so only where the bytes were read.
+			{
+				const holders = [{ id: player, name: 'You', you: true }, ...result.players.filter ((p) => p.alive).map ((p) => ({ id: p.id, name: p.name }))];
+				const nameOf = Object.fromEntries (holders.map ((h) => [h.id, h.name]));
+				const importsFrom = (p, k) => { const t = tableOf (p), r = t ? t.rows + 96 * k : 0, from = [];
+					if (t) for (let j = 0; j < 32; j++) if (j !== p && b[r + 3 * j] && b[r + 3 * j + 1]) from.push (j);
+					return from; };
+				result.resources = rules.goods.map ((g, k) => g.type === 1 || g.type === 2 ? {
+					name: g.name, k, type: g.type === 1 ? 'Luxury' : 'Strategic',
+					holders: holders.map ((h) => {
+						const own = ((resMask[h.id] >>> k) & 1) === 1, from = importsFrom (h.id, k);
+						return own || from.length ? { id: h.id, name: h.name, you: !! h.you, own, sources: own ? sourcesOf (h.id, k) : null,
+							importsFrom: from.map ((j) => nameOf[j] || 'a civ you haven\'t met') } : null;
+					}).filter (Boolean)
+				} : null).filter (Boolean);
+			}
 			// War weariness in your cities (GOG 0x4BD780 and 0x4BD6D0), checked against the cause shares the game stores
 			{
 				const gov = rules.governments[government];

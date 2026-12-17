@@ -280,6 +280,8 @@ dialog#help::backdrop { background: rgba(0, 0, 0, .45); }
 #histchartbox { position: relative; width: 100%; overflow: hidden; }
 #histchartbox svg { display: block; max-width: 100%; height: auto; }
 .histnote { color: var(--muted); margin: 4px 0 8px; }
+#resbox table.diplo td.wrap { max-width: 42em; }
+#resgroup { margin-left: 10px; vertical-align: middle; text-transform: none; letter-spacing: 0; font-weight: 400; }
 .wwhead { font-size: 12px; font-weight: 600; color: var(--gold); margin: 18px 0 0; text-transform: uppercase; letter-spacing: .4px; }
 table.diplo tr.wwtotal td { font-weight: 600; border-top: 2px solid var(--line); }
 .histlegend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink); font-size: 12.5px; }
@@ -412,7 +414,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
-        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture against yours, war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse.</dd>
+        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture against yours, war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse.</dd>
         <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
@@ -541,6 +543,12 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <th title="The most gold per turn they agree to pay in a deal: their net gold per turn − their cities − 1. Point at a value for the parts">Most gold per turn</th>
     </tr></thead><tbody id="diplorows"></tbody></table></div>
     <p class="histnote">Attitude: worked out with the game's own rule (the save doesn't store it); point at it for the reasons. Treaties count every turn; gifts fade within a few turns; war declarations, broken deals and razed cities stay for most of the game. Only civilizations you have met are listed.</p>
+    <div id="resbox" hidden>
+      <h3 class="wwhead">Who has each resource <span class="seg" role="group" aria-label="Group by" id="resgroup">
+        <button type="button" data-group="resource">By resource</button><button type="button" data-group="civ">By civilization</button></span></h3>
+      <div class="diplowrap"><table class="diplo"><thead><tr id="reshead"></tr></thead><tbody id="resrows"></tbody></table></div>
+      <p class="histnote" id="resnote"></p>
+    </div>
     <div id="wwbox" hidden>
       <h3 class="wwhead" id="wwtitle"></h3>
       <div class="diplowrap"><table class="diplo"><thead><tr>
@@ -1718,6 +1726,24 @@ const Civ3Parse = (() => {
 					income: netGold (o), maxGpt: Math.max (0, netGold (o).net - cities - 1)
 				});
 			});
+			// Who holds each luxury and strategic resource, among you and the living civs you have met. Own sources: CITY +132
+			// (what the civ's cities reach), with the count available after exports. Imports: the Leader +5652 row (bytes 0
+			// and 1 at the seller's entry; seen on the saves, not confirmed in-game), so only where the bytes were read.
+			{
+				const holders = [{ id: player, name: 'You', you: true }, ...result.players.filter ((p) => p.alive).map ((p) => ({ id: p.id, name: p.name }))];
+				const nameOf = Object.fromEntries (holders.map ((h) => [h.id, h.name]));
+				const importsFrom = (p, k) => { const t = tableOf (p), r = t ? t.rows + 96 * k : 0, from = [];
+					if (t) for (let j = 0; j < 32; j++) if (j !== p && b[r + 3 * j] && b[r + 3 * j + 1]) from.push (j);
+					return from; };
+				result.resources = rules.goods.map ((g, k) => g.type === 1 || g.type === 2 ? {
+					name: g.name, k, type: g.type === 1 ? 'Luxury' : 'Strategic',
+					holders: holders.map ((h) => {
+						const own = ((resMask[h.id] >>> k) & 1) === 1, from = importsFrom (h.id, k);
+						return own || from.length ? { id: h.id, name: h.name, you: !! h.you, own, sources: own ? sourcesOf (h.id, k) : null,
+							importsFrom: from.map ((j) => nameOf[j] || 'a civ you haven\'t met') } : null;
+					}).filter (Boolean)
+				} : null).filter (Boolean);
+			}
 			// War weariness in your cities (GOG 0x4BD780 and 0x4BD6D0), checked against the cause shares the game stores
 			{
 				const gov = rules.governments[government];
@@ -3470,6 +3496,53 @@ function tradeCells (p) {
   ];
 }
 
+// Who has each luxury and strategic resource: you and the living civs you have met, grouped by resource or by civ
+function loadResGroup () { try { return localStorage.getItem ('civ3viewer.resgroup') === 'civ' ? 'civ' : 'resource'; } catch (e) { return 'resource'; } }
+for (const b of document.querySelectorAll ('#resgroup button')) b.addEventListener ('click', () => {
+  try { localStorage.setItem ('civ3viewer.resgroup', b.dataset.group); } catch (e) { /* ignore */ }
+  if (state.result) renderResources (state.result);
+});
+function renderResources (res) {
+  const goods = res.resources || [];
+  $('resbox').hidden = ! goods.length;
+  if (! goods.length) return;
+  const group = loadResGroup ();
+  for (const b of document.querySelectorAll ('#resgroup button')) {
+    b.classList.toggle ('active', b.dataset.group === group); b.setAttribute ('aria-pressed', b.dataset.group === group);
+  }
+  // One holder: "Japanese 3" (own sources available after exports) or "French, import" (from whom in the hover text)
+  const label = (h, name) => h.own ? `${name} ${h.sources ?? '?'}` : `${name} (import)`;
+  const tip = (h, name) => [h.own ? `${name}: ${h.sources ?? '?'} available after exports` : '',
+    h.importsFrom.length ? `${name} import${h.own ? 's more' : 's it'} from ${h.importsFrom.join (', ')}` : ''].filter (Boolean).join ('\n');
+  const head = $('reshead'), body = $('resrows'); head.textContent = ''; body.textContent = '';
+  const th = (t, cls) => head.appendChild (Object.assign (document.createElement ('th'), { textContent: t, className: cls || '' }));
+  const row = (cells) => { const tr = document.createElement ('tr');
+    for (const [text, cls, title] of cells) tr.appendChild (Object.assign (document.createElement ('td'), { textContent: text, className: cls || '', title: title || '' }));
+    body.appendChild (tr); };
+  const held = goods.filter ((g) => g.holders.length), nobody = goods.filter ((g) => ! g.holders.length);
+  if (group === 'resource') {
+    th ('Resource', 'l'); th ('Type', 'l'); th ('Civs', ''); th ('Who has it', 'l');
+    for (const g of held) {
+      const tone = g.holders.some ((h) => h.you) ? '' : 'amber';
+      row ([[g.name, 'l ' + tone, tone ? 'You have none' : ''], [g.type, 'l dim'], [g.holders.length],
+        [g.holders.map ((h) => label (h, h.name)).join (', '), 'l wrap', g.holders.map ((h) => tip (h, h.name)).join ('\n')]]);
+    }
+  } else {
+    th ('Civilization', 'l'); th ('Luxuries', 'l'); th ('Strategic resources', 'l');
+    const civs = new Map ();
+    for (const g of held) for (const h of g.holders) {
+      const c = civs.get (h.id) || civs.set (h.id, { name: h.name, you: h.you, Luxury: [], Strategic: [] }).get (h.id);
+      c[g.type].push ({ g, h });
+    }
+    const order = [...civs.values ()].sort ((a, b) => (b.you - a.you) || a.name.localeCompare (b.name));
+    const cell = (xs) => [xs.map (({ g, h }) => label (h, g.name)).join (', '), 'l wrap', xs.map (({ g, h }) => tip (h, g.name)).join ('\n')];
+    for (const c of order) row ([[c.name, 'l' + (c.you ? ' green' : '')], cell (c.Luxury), cell (c.Strategic)]);
+  }
+  $('resnote').textContent = 'The number: sources left after exports (2 or more: one to spare for trade). "(import)": they get it by a deal; point at a name for the seller. ' +
+    'Own sources come from the save; imports are read from a table not confirmed in-game. Only civilizations you have met.' +
+    (nobody.length ? ` Nobody you know has: ${nobody.map ((g) => g.name).join (', ')}.` : '');
+}
+
 // War weariness: your points with each enemy (your own record only) and their effect on a city of size 12
 function renderWarWeariness (res) {
   const ww = res.warWeariness, ps = (res.players || []).filter ((p) => p.alive && (p.atWar || p.warWeariness > 0));
@@ -4085,6 +4158,7 @@ function render () {
   renderSummary (res);
   renderAlerts (res);
   renderDiplomacy (res);
+  renderResources (res);
   renderWarWeariness (res);
   renderMilestones ();
   syncPanelNote ();
