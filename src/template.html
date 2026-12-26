@@ -213,6 +213,28 @@ select.sev.red { color: var(--red); } select.sev.yellow { color: var(--amber); }
   main { margin-left: 0; }
   .drawer { width: 100vw; top: 0; }
 }
+/* Dashboard: widgets on a 6-column grid */
+.dash { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.widget { grid-column: span 6; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px 10px; }
+.widget.w2 { grid-column: span 2; } .widget.w3 { grid-column: span 3; } .widget.w4 { grid-column: span 4; }
+.widget.dragging { opacity: .45; }
+.widget.dropat { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.widgethead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.widgethead h3 { flex: 1; margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+.widgethead h3 button { all: unset; cursor: pointer; color: var(--gold); }
+.widgethead h3 button:hover, .widgethead h3 button:focus-visible { text-decoration: underline; }
+.widgethead .grip { cursor: grab; color: var(--muted); }
+.widgetopts { border: 1px dashed var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
+.widgetopts .checks { display: flex; flex-wrap: wrap; gap: 3px 16px; }
+.widgetopts .checks b { flex-basis: 100%; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.widget .histbar { margin-bottom: 6px; }
+.widget .changed { color: var(--amber); }
+.dashtotals { display: flex; flex-wrap: wrap; gap: 6px 30px; color: var(--muted); }
+.dashtotals .tot { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dashtotals img { height: 20px; }
+.dashtotals b { color: var(--ink); font-size: 18px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .widget.w2 { grid-column: span 3; } .widget.w4 { grid-column: span 6; } }
+@media (max-width: 760px) { .widget.w2, .widget.w3 { grid-column: span 6; } }
 .searchbar { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; }
 #search { flex: 0 1 460px; font-size: 14px; padding: 6px 10px; }
 .fxtip { position: fixed; z-index: 40; pointer-events: none; background: var(--panel); border: 1px solid var(--line);
@@ -347,6 +369,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
     </div>
   </header>
   <nav id="sidenav" aria-label="Panels">
+    <button type="button" data-open="dashboard">Dashboard</button>
     <button type="button" data-open="summary">Summary</button>
     <button type="button" data-open="cities">Cities</button>
     <button type="button" data-open="alerts">Alerts <span class="navsub" id="alertcount"></span></button>
@@ -409,6 +432,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
 
       <h3>Panels</h3>
       <dl>
+        <dt>Dashboard</dt><dd>The page you put together from widgets. <b>Add widget…</b> adds one; <b>Edit dashboard</b> shows the buttons to move (or drag), resize, set up and remove them. Click a widget's title to open its page. You can add several Alerts widgets, each with its own alerts; limits and severities come from <b>Alert settings…</b>.</dd>
         <dt>Summary cards</dt><dd>Your whole empire. Point at a line to see how it's worked out. With what-ifs (ticks, Try slider, Try government), changed figures show <i>now → then</i>.</dd>
         <dt>Forbidden Palace</dt><dd>The five best cities for a Forbidden Palace: coins and shields a turn it saves against none, by the game's corruption rule at your cities' current yields, under your government or the tried one. A built one is marked <i>(yours)</i>.</dd>
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
@@ -474,6 +498,17 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
   <aside id="drawer" class="drawer" aria-labelledby="drawertitle" hidden>
     <div class="drawerhead"><h2 id="drawertitle"></h2><span class="sub" id="pagenote"></span><button id="drawerclose" type="button" title="Close (Esc)">Close</button></div>
     <div class="drawerbody">
+    <div class="panel" data-panel="dashboard" hidden>
+      <p class="panelnote" hidden>Open a save to see this.</p>
+  <section id="dashboard" hidden>
+    <div class="histbar">
+      <select id="dashadd" aria-label="Add widget"></select>
+      <button id="dashedit" type="button"></button>
+      <button id="dashreset" type="button" title="Replace your widgets with the original ones">Restore defaults</button>
+    </div>
+    <div class="dash" id="dashgrid"></div>
+  </section>
+    </div>
     <div class="panel" data-panel="summary" hidden>
       <p class="panelnote" hidden>Open a save to see this.</p>
   <section class="summary" id="summary" aria-label="Empire summary" hidden></section>
@@ -1986,9 +2021,9 @@ function renderAlerts (res) {
   const prefs = loadAlertPrefs (), mutes = loadAlertMutes (), m = mutes.m;
   const el = (tag, props = {}, kids = []) => { const e = Object.assign (document.createElement (tag), props); kids.forEach ((k) => e.appendChild (typeof k === 'string' ? document.createTextNode (k) : k)); return e; };
   const kinds = new Map (ALERT_KINDS.map ((k) => [k.key, k]));
-  const all = collectAlerts (res, prefs).filter ((a) => ! prefs.hidden.includes (a.kind));
+  const every = state.alertList = collectAlerts (res, prefs), all = every.filter ((a) => ! prefs.hidden.includes (a.kind));
   // A dismissed alert comes back once its cause has gone and returns; an ignored one after its turns
-  const ids = new Set (all.map ((a) => a.id));
+  const ids = new Set (every.map ((a) => a.id));
   for (const id of Object.keys (m.dismissed)) if (! ids.has (id)) delete m.dismissed[id];
   for (const [id, t] of Object.entries (m.until)) if (res.turn >= t) delete m.until[id];
   saveAlertMutes (mutes);
@@ -2048,17 +2083,7 @@ function renderAlerts (res) {
   $('alertshown').textContent = shown.length < active.length ? `${shown.length} of ${active.length} shown` : '';
 
   const list = $('alertlist'); list.textContent = '';
-  const mute = (a, turns) => { const x = loadAlertMutes (); if (turns) x.m.until[a.id] = res.turn + turns; else x.m.dismissed[a.id] = true; saveAlertMutes (x); renderAlerts (state.result); };
-  const parts = (a) => {
-    const k = kinds.get (a.kind);
-    const who = a.city ? el ('button', { type: 'button', className: 'city', textContent: a.who, title: `Show ${a.who} in the Cities table` }) : el ('span', { textContent: a.who });
-    if (a.city) who.addEventListener ('click', () => goToCity (a.who));
-    const ign = el ('button', { type: 'button', textContent: `Ignore ${prefs.snooze}t`, title: `Hide it for ${pl2 (prefs.snooze)} (until turn ${res.turn + prefs.snooze})` });
-    ign.addEventListener ('click', () => mute (a, prefs.snooze));
-    const dis = el ('button', { type: 'button', textContent: '✕', title: 'Dismiss: hide it until its cause goes away and comes back', ariaLabel: `Dismiss ${k.name}, ${a.who}` });
-    dis.addEventListener ('click', () => mute (a, 0));
-    return { k, sev: sevOf (k, prefs), who, acts: el ('div', { className: 'acts' }, [ign, dis]) };
-  };
+  const parts = (a) => alertParts (a, res, prefs);
   list.className = prefs.layout === 'bubbles' ? 'toasts' : '';
   if (prefs.layout === 'bubbles') {
     for (const a of shown) {
@@ -2091,6 +2116,21 @@ function renderAlerts (res) {
   if (! shown.length) list.appendChild (el ('p', { className: 'panelnote', textContent: active.length ? 'No alert matches the filters.' : nMuted ? 'No alerts: the rest are dismissed or ignored.' : 'No alerts.' }));
   $('alertcount').textContent = active.length ? (reds ? `${reds} red · ${active.length}` : `${active.length}`) : '';
   $('alerts').hidden = false;
+  refillWidgets ('alerts');
+}
+// One alert's pieces, for the Alerts page and the Dashboard: its kind, severity, city link and buttons
+function alertParts (a, res, prefs) {
+  const mk = (tag, props) => Object.assign (document.createElement (tag), props);
+  const mute = (turns) => { const x = loadAlertMutes (); if (turns) x.m.until[a.id] = res.turn + turns; else x.m.dismissed[a.id] = true; saveAlertMutes (x); renderAlerts (state.result); };
+  const k = ALERT_KINDS.find ((x) => x.key === a.kind);
+  const who = a.city ? mk ('button', { type: 'button', className: 'city', textContent: a.who, title: `Show ${a.who} in the Cities table` }) : mk ('span', { textContent: a.who });
+  if (a.city) who.addEventListener ('click', () => goToCity (a.who));
+  const ign = mk ('button', { type: 'button', textContent: `Ignore ${prefs.snooze}t`, title: `Hide it for ${pl2 (prefs.snooze)} (until turn ${res.turn + prefs.snooze})` });
+  ign.addEventListener ('click', () => mute (prefs.snooze));
+  const dis = mk ('button', { type: 'button', textContent: '✕', title: 'Dismiss: hide it until its cause goes away and comes back', ariaLabel: `Dismiss ${k.name}, ${a.who}` });
+  dis.addEventListener ('click', () => mute (0));
+  const acts = mk ('div', { className: 'acts' }); acts.append (ign, dis);
+  return { k, sev: sevOf (k, prefs), who, acts };
 }
 const pl2 = (n) => `${n} turn${n === 1 ? '' : 's'}`;
 // Alert settings: by group, each kind on or off, its severity and its thresholds
@@ -2382,6 +2422,7 @@ function renderMilestones () {
   }
   if (! list.length) box.append (el ('p', { className: 'histnote', textContent: 'No milestones. Add one, or restore the defaults.' }));
   $('mscount').textContent = list.length ? `(${met} of ${list.length} met)` : '';
+  refillWidgets ('milestones');
 }
 
 function milestoneEditor (ms) {
@@ -2466,9 +2507,195 @@ $('msreset').addEventListener ('click', () => {
   setGameMilestones (freshDefaults ()); state.msEdit = null; refreshMilestoneViews ();
 });
 
+// ---------- dashboard: widgets the player picks, kept in this browser ----------
+// A widget: { type, width: grid columns of 6 } plus, for alerts, { name, kinds: null = those on in Alert settings, sev, max }
+// and, for diplomacy, { cols: column names }
+const WIDGETS = {
+  totals: { name: 'Totals', page: 'summary', width: 6 },
+  diplomacy: { name: 'Diplomacy', page: 'diplomacy', width: 6 },
+  warweariness: { name: 'War weariness', page: 'diplomacy', width: 4 },
+  alerts: { name: 'Alerts', page: 'alerts', width: 6, many: true },
+  // card: the Summary card it shows
+  economy: { name: 'Economy', page: 'summary', width: 2, card: 'Economy' },
+  production: { name: 'Production', page: 'summary', width: 2, card: 'Production' },
+  food: { name: 'Food', page: 'summary', width: 2, card: 'Food' },
+  cities: { name: 'Cities by size', page: 'summary', width: 2, card: 'Cities' },
+  workers: { name: 'Workers', page: 'summary', width: 2, card: 'Workers' },
+  percitizen: { name: 'Per citizen', page: 'summary', width: 2, card: 'Per citizen' },
+  fp: { name: 'Forbidden Palace', page: 'summary', width: 2, card: 'Forbidden Palace' },
+  resources: { name: 'Resources', page: 'diplomacy', width: 6 },
+  milestones: { name: 'Milestones', page: 'milestones', width: 3 },
+  governments: { name: 'Governments', page: 'governments', width: 6 }
+};
+const WIDTHS = [[2, '⅓ width'], [3, '½ width'], [4, '⅔ width'], [6, 'Full width']];
+const DIPLO_WIDGET_COLS = ['Attitude', 'Status', 'Culture ratio', 'Techs you can buy', 'Techs you can sell', 'Treasury', 'Most gold per turn'];
+const newWidget = (type) => ({ type, width: WIDGETS[type].width, ...(type === 'alerts' ? { name: '', kinds: null, sev: '', max: 10 } : type === 'diplomacy' ? { cols: [...DIPLO_WIDGET_COLS] } : {}) });
+const defaultWidgets = () => ['totals', 'economy', 'warweariness', 'alerts', 'diplomacy'].map (newWidget);
+state.dash = (() => {
+  try {
+    const v = JSON.parse (localStorage.getItem ('civ3viewer.dashboard') || 'null');
+    if (Array.isArray (v)) return v.filter ((w) => w && Object.hasOwn (WIDGETS, w.type)).map ((w) => ({ ...newWidget (w.type), ...w }));
+  } catch (e) { /* ignore */ }
+  return defaultWidgets ();
+}) ();
+state.dashEdit = false;
+function saveDash () { try { localStorage.setItem ('civ3viewer.dashboard', JSON.stringify (state.dash)); } catch (e) { /* ignore */ } }
+const dashEl = (tag, props = {}, kids = []) => { const e = Object.assign (document.createElement (tag), props); e.append (...kids); return e; };
+// A copy of something another page drew: no ids, so none appear twice
+function copyOf (node) { const n = node.cloneNode (true); n.removeAttribute ('id'); for (const x of n.querySelectorAll ('[id]')) x.removeAttribute ('id'); return n; }
+
+function renderDashboard () {
+  const res = state.result; if (! res || ! res.ok) return;
+  $('dashboard').hidden = false;
+  if (! panelOpen ('dashboard')) return;
+  const el = dashEl, edit = state.dashEdit, grid = $('dashgrid');
+  const add = $('dashadd'); add.textContent = '';
+  add.appendChild (el ('option', { value: '', textContent: 'Add widget…' }));
+  for (const [type, d] of Object.entries (WIDGETS)) if (d.many || ! state.dash.some ((w) => w.type === type)) add.appendChild (el ('option', { value: type, textContent: d.name }));
+  $('dashedit').textContent = edit ? 'Done' : 'Edit dashboard'; $('dashedit').className = edit ? 'primary' : '';
+  $('dashreset').hidden = ! edit;
+  const change = (f) => { f (); saveDash (); renderDashboard (); };
+  const move = (from, to) => change (() => { state.dash.splice (to, 0, ...state.dash.splice (from, 1)); });
+  grid.textContent = '';
+  state.dash.forEach ((w, i) => {
+    const d = WIDGETS[w.type], box = el ('section', { className: `widget w${w.width}` }), body = el ('div', { className: 'widgetbody' });
+    const title = el ('button', { type: 'button', title: `Open the ${PANEL_TITLES[d.page]} page` });
+    title.addEventListener ('click', () => openPanel (d.page));
+    const head = el ('div', { className: 'widgethead' }, [el ('h3', {}, [title])]);
+    const fill = () => fillWidget (w, body, title);
+    box.append (head);
+    if (edit) {
+      const btn = (text, tip, go, disabled) => { const b = el ('button', { type: 'button', className: 'mini', textContent: text, title: tip, ariaLabel: `${tip}: ${d.name}`, disabled: !! disabled }); b.addEventListener ('click', go); return b; };
+      const width = el ('select', { ariaLabel: `Width: ${d.name}` }, WIDTHS.map (([v, t]) => el ('option', { value: v, textContent: t, selected: v === w.width })));
+      width.addEventListener ('change', () => change (() => { w.width = +width.value; }));
+      head.prepend (el ('span', { className: 'grip', textContent: '⠿', title: 'Drag to move' }));
+      head.append (btn ('◀', 'Move earlier', () => move (i, i - 1), i === 0), btn ('▶', 'Move later', () => move (i, i + 1), i === state.dash.length - 1), width,
+                   btn ('✕', 'Remove', () => change (() => { state.dash.splice (i, 1); })));
+      // Only the title row starts a drag, so the options stay usable
+      head.draggable = true;
+      head.addEventListener ('dragstart', (e) => { state.dashDrag = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData ('text/plain', d.name); e.dataTransfer.setDragImage (box, 20, 14); box.classList.add ('dragging'); });
+      head.addEventListener ('dragend', () => { state.dashDrag = null; box.classList.remove ('dragging'); });
+      box.addEventListener ('dragover', (e) => { if (state.dashDrag == null) return; e.preventDefault (); e.stopPropagation (); if (state.dashDrag !== i) box.classList.add ('dropat'); });
+      box.addEventListener ('dragleave', () => box.classList.remove ('dropat'));
+      box.addEventListener ('drop', (e) => { if (state.dashDrag == null) return; e.preventDefault (); e.stopPropagation (); const from = state.dashDrag; state.dashDrag = null; move (from, i); });
+      const opts = widgetOptions (w, () => { saveDash (); fill (); });
+      if (opts) box.append (opts);
+    }
+    box.append (body); fill ();
+    box.refill = fill; box.dataset.type = w.type;
+    grid.appendChild (box);
+  });
+  if (! state.dash.length) grid.appendChild (el ('p', { className: 'panelnote', textContent: 'No widgets. Use Add widget… to pick some.' }));
+}
+// Redraws the widgets of one type, after their page changed
+function refillWidgets (type) { if (panelOpen ('dashboard')) for (const box of $('dashgrid').children) if (box.dataset.type === type) box.refill (); }
+
+// A widget's own options, shown while editing; changed () saves and redraws its content only
+function widgetOptions (w, changed) {
+  const el = dashEl;
+  const check = (label, on, set, tip) => { const cb = el ('input', { type: 'checkbox', checked: on }); cb.addEventListener ('change', () => { set (cb.checked); changed (); }); return el ('label', { className: 'chk', title: tip || '' }, [cb, ` ${label}`]); };
+  const toggle = (list, x, on) => on ? [...list.filter ((y) => y !== x), x] : list.filter ((y) => y !== x);
+  if (w.type === 'diplomacy')
+    return el ('div', { className: 'widgetopts' }, [el ('div', { className: 'checks' }, [el ('b', { textContent: 'Columns' }),
+      ...[...$('diplotable').tHead.rows[0].cells].slice (1).map ((th) => th.textContent.trim ()).map ((n) => check (n, w.cols.includes (n), (on) => { w.cols = toggle (w.cols, n, on); }))])]);
+  if (w.type !== 'alerts') return null;
+  const kindsNow = () => w.kinds || ALERT_KINDS.map ((k) => k.key).filter ((k) => ! loadAlertPrefs ().hidden.includes (k));
+  const name = el ('input', { type: 'text', maxLength: 40, value: w.name, placeholder: 'Alerts' });
+  name.addEventListener ('input', () => { w.name = name.value.trim (); changed (); });
+  const sev = el ('select', { ariaLabel: 'Severity' }, [['', 'Red and yellow'], ['red', 'Red only'], ['yellow', 'Yellow only']].map (([v, t]) => el ('option', { value: v, textContent: t, selected: v === w.sev })));
+  sev.addEventListener ('change', () => { w.sev = sev.value; changed (); });
+  const max = el ('input', { type: 'number', className: 'num', min: 1, max: 200, value: w.max });
+  max.addEventListener ('change', () => { w.max = Math.min (200, Math.max (1, Math.round (+max.value) || 10)); max.value = w.max; changed (); });
+  const settings = el ('button', { type: 'button', textContent: 'Alert settings…', title: 'Limits and severities, shared with the Alerts page' });
+  settings.addEventListener ('click', () => { renderAlertSettings (); $('alertsettings').showModal (); });
+  const checks = el ('div', { className: 'checks' });
+  const draw = () => {
+    const on = kindsNow (); checks.textContent = '';
+    for (const g of new Set (ALERT_KINDS.map ((k) => k.group)))
+      checks.append (el ('b', { textContent: g }), ...ALERT_KINDS.filter ((k) => k.group === g).map ((k) => check (k.name, on.includes (k.key), (v) => { w.kinds = toggle (kindsNow (), k.key, v); })));
+  };
+  const setAll = (label, kinds, tip) => { const b = el ('button', { type: 'button', textContent: label, title: tip }); b.addEventListener ('click', () => { w.kinds = kinds; draw (); changed (); }); return b; };
+  draw ();
+  return el ('div', { className: 'widgetopts' }, [el ('div', { className: 'histbar' }, [el ('label', {}, ['Name ', name]), sev, el ('label', {}, ['Rows ', max]),
+    setAll ('None', [], 'Untick every alert'), setAll ('As the Alerts page', null, 'Show the alerts that are on in Alert settings'), settings]), checks]);
+}
+
+function fillWidget (w, body, title) {
+  const el = dashEl, res = state.result, note = (t) => body.appendChild (el ('p', { className: 'panelnote', textContent: t }));
+  title.textContent = w.type === 'alerts' && w.name || WIDGETS[w.type].name;
+  body.textContent = '';
+  if (w.type === 'totals') {
+    body.appendChild (el ('div', { className: 'dashtotals', innerHTML: state.empireTotals.map ((t) =>
+      `<span class="tot" title="${t.tip}">${t.icon ? `<img src="${ICONS[t.icon]}" alt="">` : ''}${t.label} <span><b>${t.value}</b>${t.unit}</span></span>`).join ('') }));
+  } else if (WIDGETS[w.type].card) {
+    const card = $('summary').querySelector (`[data-card="${WIDGETS[w.type].card}"]`);
+    if (! card) return void note ('Not available for this save.');
+    body.append (...[...card.children].filter ((x) => x.tagName !== 'H2').map (copyOf));
+  } else if (w.type === 'resources') {
+    if ($('diplomacy').hidden || $('resbox').hidden) return void note ('Not available for this save.');
+    const wrap = copyOf ($('resbox').querySelector ('.diplowrap')); wrap.title = $('resnote').textContent;
+    body.appendChild (wrap);
+  } else if (w.type === 'milestones') {
+    if ($('milestones').hidden) return void note ('Not available for this save.');
+    // Read only here: Edit and delete are on the Milestones page, and an open editor is left out
+    for (const x of $('mslist').children) if (! x.querySelector ('input, select')) { const n = copyOf (x); for (const b of n.querySelectorAll ('button')) b.remove (); body.appendChild (n); }
+  } else if (w.type === 'governments') {
+    renderGovernments (res, true);
+    if ($('governments').hidden) return void note ('Not available for this save.');
+    const src = $('govtable'), wrap = copyOf (src.parentElement), rows = [...src.tBodies[0].rows], head = wrap.querySelector ('thead');
+    [...wrap.querySelector ('tbody').rows].forEach ((tr, k) => tr.addEventListener ('click', () => rows[k].click ()));
+    const sort = (e) => { const th = e.target.closest ('th'); if (! th) return; src.tHead.rows[0].cells[th.cellIndex].click (); fillWidget (w, body, title); };
+    head.addEventListener ('click', sort);
+    head.addEventListener ('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault (); sort (e); } });
+    body.appendChild (wrap);
+  } else if (w.type === 'warweariness') {
+    if ($('wwbox').hidden) return void note ('No war, and no war weariness left.');
+    title.textContent = $('wwtitle').textContent;
+    const wrap = copyOf ($('wwbox').querySelector ('.diplowrap')); wrap.title = $('wwnote').textContent;
+    body.appendChild (wrap);
+  } else if (w.type === 'diplomacy') {
+    if ($('diplomacy').hidden) return void note ('No other civilizations met.');
+    const src = $('diplotable'), wrap = copyOf (src.parentElement), table = wrap.querySelector ('table');
+    const keep = [...src.tHead.rows[0].cells].map ((th, k) => k === 0 || w.cols.includes (th.textContent.trim ()));
+    for (const tr of table.rows) [...tr.cells].forEach ((td, k) => { td.dataset.col = k; if (! keep[k]) td.remove (); });
+    // A click on a column name sorts the Diplomacy page's table too: they share the order
+    const sort = (e) => { const th = e.target.closest ('th'); if (! th) return; src.tHead.rows[0].cells[+th.dataset.col].click (); fillWidget (w, body, title); };
+    table.tHead.addEventListener ('click', sort);
+    table.tHead.addEventListener ('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault (); sort (e); } });
+    body.appendChild (wrap);
+  } else if (w.type === 'alerts') {
+    const prefs = loadAlertPrefs (), { m } = loadAlertMutes ();
+    const on = w.kinds || ALERT_KINDS.map ((k) => k.key).filter ((k) => ! prefs.hidden.includes (k));
+    const order = new Map (ALERT_KINDS.map ((k, i) => [k.key, (sevOf (k, prefs) === 'red' ? 0 : 100) + i]));
+    const sev = (a) => order.get (a.kind) < 100 ? 'red' : 'yellow';
+    const list = (state.alertList || []).filter ((a) => on.includes (a.kind) && ! m.dismissed[a.id] && ! m.until[a.id] && (! w.sev || sev (a) === w.sev))
+      .sort ((a, b) => order.get (a.kind) - order.get (b.kind) || a.who.localeCompare (b.who));
+    if (! list.length) return void note (on.length ? 'No alerts.' : 'No alerts picked: Edit dashboard, then tick some.');
+    const tb = el ('tbody'), shown = list.slice (0, w.max);
+    shown.forEach ((a, i) => {
+      const p = alertParts (a, res, prefs), first = i === 0 || shown[i - 1].kind !== a.kind;
+      tb.appendChild (el ('tr', { className: `sev-${p.sev}${first ? ' first' : ''}`, title: a.tip || '' }, [
+        el ('td', { className: 'l kind', textContent: first ? p.k.name : '' }), el ('td', { className: 'l' }, [p.who]),
+        el ('td', { className: 'l detail', textContent: a.detail || '' }), el ('td', {}, [p.acts])]));
+    });
+    body.appendChild (el ('div', { className: 'diplowrap' }, [el ('table', { className: 'diplo alerttable' }, [tb])]));
+    if (list.length > shown.length) note (`${list.length - shown.length} more: raise Rows in Edit dashboard, or open the Alerts page.`);
+  }
+}
+$('dashadd').addEventListener ('change', () => {
+  const type = $('dashadd').value; if (! type) return;
+  state.dash.push (newWidget (type)); state.dashEdit = true; saveDash (); renderDashboard ();
+  $('dashgrid').lastElementChild.scrollIntoView ({ block: 'nearest' });
+});
+$('dashedit').addEventListener ('click', () => { state.dashEdit = ! state.dashEdit; renderDashboard (); });
+$('dashreset').addEventListener ('click', () => {
+  if (! confirm ('Replace your widgets with the original ones?')) return;
+  state.dash = defaultWidgets (); saveDash (); renderDashboard ();
+});
+
 // ---------- side menu: pages; Columns and Tiers open as a modal over the Cities page ----------
-const PANEL_TITLES = { summary: 'Summary', alerts: 'Alerts', milestones: 'Milestones', history: 'History', diplomacy: 'Diplomacy', governments: 'Governments', planner: 'Build planner', columns: 'Columns', tiers: 'Tiers', settings: 'Settings', diagnostics: 'Diagnostics' };
-const PANEL_CONTENT = { summary: 'summary', alerts: 'alerts', milestones: 'milestones', history: 'history', diplomacy: 'diplomacy', governments: 'governments', planner: 'planner', columns: 'viewedit', tiers: 'attnedit', settings: 'settingsbox', diagnostics: 'diagnostics' };
+const PANEL_TITLES = { dashboard: 'Dashboard', summary: 'Summary', alerts: 'Alerts', milestones: 'Milestones', history: 'History', diplomacy: 'Diplomacy', governments: 'Governments', planner: 'Build planner', columns: 'Columns', tiers: 'Tiers', settings: 'Settings', diagnostics: 'Diagnostics' };
+const PANEL_CONTENT = { dashboard: 'dashboard', summary: 'summary', alerts: 'alerts', milestones: 'milestones', history: 'history', diplomacy: 'diplomacy', governments: 'governments', planner: 'planner', columns: 'viewedit', tiers: 'attnedit', settings: 'settingsbox', diagnostics: 'diagnostics' };
 const MODALS = new Set (['columns', 'tiers']);
 function panelOpen (key) { return ! $('drawer').hidden && state.panel === key; }
 function markNav (key) { for (const b of document.querySelectorAll ('#sidenav button')) b.classList.toggle ('active', b.dataset.open === key); }
@@ -2492,6 +2719,7 @@ function openPanel (key) {
   if (key === 'tiers') renderAttentionEditor ();
   if (key === 'settings') renderSettings ();
   syncPanelNote ();
+  if (key === 'dashboard') renderDashboard ();
   if (key === 'history') drawHistory ();
   if (key === 'governments' && state.result && state.result.ok) renderGovernments (state.result);
   if (key === 'planner' && state.result && state.result.ok) renderPlanner (state.result);
@@ -2513,7 +2741,7 @@ function showCities () { closePanel (); savePage ('cities'); }
 function syncPanelNote () {
   const key = state.panel; if (! key) return;
   const content = $(PANEL_CONTENT[key]), note = document.querySelector (`.panel[data-panel="${key}"] .panelnote`);
-  if (note) note.hidden = ! (content.hidden && ['summary', 'alerts', 'milestones', 'history', 'diplomacy', 'governments', 'planner'].includes (key));
+  if (note) note.hidden = ! (content.hidden && ['dashboard', 'summary', 'alerts', 'milestones', 'history', 'diplomacy', 'governments', 'planner'].includes (key));
 }
 for (const b of document.querySelectorAll ('#sidenav button')) b.addEventListener ('click', () => b.dataset.open === 'cities' ? showCities () : openPanel (b.dataset.open));
 $('drawerclose').addEventListener ('click', closePanel);
@@ -2530,10 +2758,10 @@ document.addEventListener ('pointerdown', (e) => {
   if (PANEL_TITLES[page] && ! MODALS.has (page)) openPanel (page); else markNav ('cities'); }
 
 // Governments: the empire's totals under each one, with the slider in use; your own buildings (ticks not included)
-function renderGovernments (res) {
+function renderGovernments (res, force) {
   const sec = $('governments');
   sec.hidden = ! (res.tileYields && res.model && res.rules);
-  if (sec.hidden || ! panelOpen ('governments')) return;
+  if (sec.hidden || ! (force || panelOpen ('governments'))) return;
   const rates = triedRates (), tried = triedGov ();
   const cols = [['Government', 'l'], ['Commerce'], ['Corrupt %'], ['Net commerce'], ['Shields'], ['Waste %'], ['Net shields'], ['Food'], ['Sci'], ['Lux'], ['Gold'],
                 ['Buildings', '', 'Building upkeep'], ['Units', '', 'Unit support in gold'], ['Net gold', '', 'Gold + gold from deals − building upkeep − unit support: below 0, your treasury shrinks each turn']];
@@ -2734,7 +2962,7 @@ function renderSummary (res) {
   const rates = triedRates () || res.rates;
   const slider = (k) => rates ? ` <span class="dim">${rates[k] * 10}%</span>` : '';
   const row = (k, v, tip) => { const t = tip ? ` title="${tip}"` : ''; return `<span class="k"${t}>${k}</span><span class="v"${t}>${v}</span>`; };
-  const card = (title, tip, body, three) => `<div class="card"><h2 title="${tip}">${title}</h2><div class="kv${three ? ' three' : ''}">${body}</div></div>`;
+  const card = (title, tip, body, three) => `<div class="card" data-card="${title}"><h2 title="${tip}">${title}</h2><div class="kv${three ? ' three' : ''}">${body}</div></div>`;
   const note = whatIf ? `With your what-ifs${triedGov () !== null ? `: ${govName (triedGov ())}` : ''}${triedRates () ? `, slider ${sliderText (triedRates ())}` : ''}${tickCount () ? `, ${tickCount ()} building tick(s)` : ''}. ` : '';
   // N and T for derived figures
   const deals = res.goldDeals ? res.goldDeals.incoming - res.goldDeals.outgoing : 0;
@@ -2781,6 +3009,18 @@ function renderSummary (res) {
       `<span class="k" title="Food + shields + commerce">Productivity</span><span>${perBoth ('prodAll')}</span><span>${perBoth ('prodUsable')}</span>` +
       `<span class="k" title="Usable food + shields after waste + gold, science and luxury after Library, Marketplace etc. Specialists' output not included.">Modified productivity</span><span>–</span><span>${perBoth ('modProd')}</span>`, true) + fpCard (res);
   $('summary').hidden = false;
+  state.empireTotals = empireTotals (res, both, N);
+}
+
+// The Dashboard's totals per turn, from the Summary's figures; both formats a figure as "now → then"
+function empireTotals (res, both, N) {
+  return [
+    { icon: 'science', label: 'Science', value: both ('science'), unit: '/turn', tip: `Science per turn, all cities, after Library etc.${N.specSci ? `, including ${N.specSci} from scientists` : ''}` },
+    { label: 'Culture', value: res.cities.reduce ((n, c) => n + c.culture, 0).toLocaleString (), unit: '/turn',
+      tip: `Culture per turn, all cities${res.myCulture ? `. Total so far: ${res.myCulture.total.toLocaleString ()}` : ''}` },
+    { icon: 'upkeep', label: 'Unit upkeep', value: res.unitSupport ? both ('units') : '?', unit: ' gold/turn',
+      tip: res.unitSupport ? `Gold per turn for units above the free ones: ${res.units.total} units, ${res.units.free} of them need no support` : 'Load the rules (conquests.biq) to see it' }
+  ];
 }
 
 // Towns, cities and metropolises by the rules' size limits (RULE: town up to maxTown, city up to maxCity)
@@ -2835,7 +3075,7 @@ function fpCard (res) {
   body += top.map ((s, k) => line (s, `${k + 1}. ${esc (s.city.name)}${s === built ? ' (yours)' : ''}`)).join ('');
   if (built && ! top.includes (built)) body += line (built, `${sites.indexOf (built) + 1}. ${esc (built.city.name)} (yours)`);
   const gov = triedGov () !== null ? ` under ${govName (g)}` : '';
-  return `<div class="card"><h2 title="Coins and shields a turn that a Forbidden Palace in the city saves against no Forbidden Palace${gov}, by the game's corruption rule at your cities' current yields. Best five of ${sites.length} cities.">Forbidden Palace</h2>` +
+  return `<div class="card" data-card="Forbidden Palace"><h2 title="Coins and shields a turn that a Forbidden Palace in the city saves against no Forbidden Palace${gov}, by the game's corruption rule at your cities' current yields. Best five of ${sites.length} cities.">Forbidden Palace</h2>` +
     `<div class="kv three">${body}</div>` +
     `<div class="dim" style="font-size:12px;margin-top:6px">${built ? `Built in ${esc (built.city.name)}.` : 'Not built.'} Per turn, against none${gov}.</div></div>`;
 }
@@ -2853,10 +3093,10 @@ function render () {
   renderResources (res);
   renderWarWeariness (res);
   renderMilestones ();
-  syncPanelNote ();
   const COLS = visibleColumns ();
   renderViewPicker ();
-  syncSlider (); syncGov (); renderGovernments (res); renderPlanner (res);
+  syncSlider (); syncGov (); renderGovernments (res); renderPlanner (res); renderDashboard ();
+  syncPanelNote ();
   const nTicks = tickCount () + (triedRates () ? 1 : 0) + (triedGov () !== null ? 1 : 0);
   $('resetwhatif').hidden = nTicks === 0;
   $('resetwhatif').textContent = `Reset what-ifs (${nTicks})`;

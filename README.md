@@ -12,6 +12,7 @@ and shows all your cities in sortable, customizable views:
   (adjusted for difficulty).
 - A "Try government" what-if and a Governments panel: your empire's tiles, corruption, waste, upkeep, unit support and net gold under each government.
 - A Build planner: for one unit type, the turns per unit in each city, the shields lost per unit (the game keeps no extra shields), the shields that save a turn, and the units all cities complete in a number of turns.
+- A Dashboard page you put together from widgets: empire totals, economy, war weariness, diplomacy and your own sets of alerts.
 - Growth, happiness, production, and saved custom views.
 
 Everything runs in your browser. The page uploads nothing.
