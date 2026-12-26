@@ -224,7 +224,8 @@ select.sev.red { color: var(--red); } select.sev.yellow { color: var(--amber); }
 .widgethead h3 button { all: unset; cursor: pointer; color: var(--gold); }
 .widgethead h3 button:hover, .widgethead h3 button:focus-visible { text-decoration: underline; }
 .widgethead .grip { cursor: grab; color: var(--muted); }
-.widgetopts { border: 1px dashed var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
+.widgetopts { background: none; border: 1px dashed var(--line); border-radius: 6px; padding: 4px 10px; margin: 0 0 8px; }
+.widgetopts[open] { padding-bottom: 8px; }
 .widgetopts .checks { display: flex; flex-wrap: wrap; gap: 3px 16px; }
 .widgetopts .checks b { flex-basis: 100%; color: var(--muted); font-size: 12px; margin-top: 4px; }
 .widget .histbar { margin-bottom: 6px; }
@@ -432,7 +433,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
 
       <h3>Panels</h3>
       <dl>
-        <dt>Dashboard</dt><dd>The page you put together from widgets. <b>Add widget…</b> adds one; <b>Edit dashboard</b> shows the buttons to move (or drag), resize, set up and remove them. Click a widget's title to open its page. You can add several Alerts widgets, each with its own alerts; limits and severities come from <b>Alert settings…</b>.</dd>
+        <dt>Dashboard</dt><dd>The page you put together from widgets. <b>Add widget…</b> adds one; <b>Edit dashboard</b> shows the buttons to move (or drag), resize and remove them, and a line per Alerts or Diplomacy widget that unfolds its options. Click a widget's title to open its page. You can add several Alerts widgets, each with its own alerts; limits and severities come from <b>Alert settings…</b>.</dd>
         <dt>Summary cards</dt><dd>Your whole empire. Point at a line to see how it's worked out. With what-ifs (ticks, Try slider, Try government), changed figures show <i>now → then</i>.</dd>
         <dt>Forbidden Palace</dt><dd>The five best cities for a Forbidden Palace: coins and shields a turn it saves against none, by the game's corruption rule at your cities' current yields, under your government or the tried one. A built one is marked <i>(yours)</i>.</dd>
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
@@ -3847,6 +3848,7 @@ state.dash = (() => {
   return defaultWidgets ();
 }) ();
 state.dashEdit = false;
+state.dashOpen = new Set (); // widgets whose options are unfolded
 function saveDash () { try { localStorage.setItem ('civ3viewer.dashboard', JSON.stringify (state.dash)); } catch (e) { /* ignore */ } }
 const dashEl = (tag, props = {}, kids = []) => { const e = Object.assign (document.createElement (tag), props); e.append (...kids); return e; };
 // A copy of something another page drew: no ids, so none appear twice
@@ -3886,8 +3888,13 @@ function renderDashboard () {
       box.addEventListener ('dragover', (e) => { if (state.dashDrag == null) return; e.preventDefault (); e.stopPropagation (); if (state.dashDrag !== i) box.classList.add ('dropat'); });
       box.addEventListener ('dragleave', () => box.classList.remove ('dropat'));
       box.addEventListener ('drop', (e) => { if (state.dashDrag == null) return; e.preventDefault (); e.stopPropagation (); const from = state.dashDrag; state.dashDrag = null; move (from, i); });
-      const opts = widgetOptions (w, () => { saveDash (); fill (); });
-      if (opts) box.append (opts);
+      const line = el ('summary'), label = () => { line.textContent = optionsLabel (w); };
+      const opts = widgetOptions (w, () => { saveDash (); fill (); label (); });
+      if (opts) {
+        const fold = el ('details', { className: 'widgetopts', open: state.dashOpen.has (w) }, [line, opts]); label ();
+        fold.addEventListener ('toggle', () => state.dashOpen[fold.open ? 'add' : 'delete'] (w));
+        box.append (fold);
+      }
     }
     box.append (body); fill ();
     box.refill = fill; box.dataset.type = w.type;
@@ -3898,16 +3905,23 @@ function renderDashboard () {
 // Redraws the widgets of one type, after their page changed
 function refillWidgets (type) { if (panelOpen ('dashboard')) for (const box of $('dashgrid').children) if (box.dataset.type === type) box.refill (); }
 
+// The folded options' one line: what is picked
+function optionsLabel (w) {
+  if (w.type === 'diplomacy') return `Columns: ${w.cols.length} of ${$('diplotable').tHead.rows[0].cells.length - 1}`;
+  return `Alerts to show: ${alertKindsOf (w).length} of ${ALERT_KINDS.length} · ${{ red: 'red only', yellow: 'yellow only' }[w.sev] || 'red and yellow'} · up to ${w.max} rows`;
+}
+// The alert kinds a widget shows: its own, or those on in Alert settings
+function alertKindsOf (w) { return w.kinds || ALERT_KINDS.map ((k) => k.key).filter ((k) => ! loadAlertPrefs ().hidden.includes (k)); }
+
 // A widget's own options, shown while editing; changed () saves and redraws its content only
 function widgetOptions (w, changed) {
   const el = dashEl;
   const check = (label, on, set, tip) => { const cb = el ('input', { type: 'checkbox', checked: on }); cb.addEventListener ('change', () => { set (cb.checked); changed (); }); return el ('label', { className: 'chk', title: tip || '' }, [cb, ` ${label}`]); };
   const toggle = (list, x, on) => on ? [...list.filter ((y) => y !== x), x] : list.filter ((y) => y !== x);
   if (w.type === 'diplomacy')
-    return el ('div', { className: 'widgetopts' }, [el ('div', { className: 'checks' }, [el ('b', { textContent: 'Columns' }),
-      ...[...$('diplotable').tHead.rows[0].cells].slice (1).map ((th) => th.textContent.trim ()).map ((n) => check (n, w.cols.includes (n), (on) => { w.cols = toggle (w.cols, n, on); }))])]);
+    return el ('div', { className: 'checks' },
+      [...$('diplotable').tHead.rows[0].cells].slice (1).map ((th) => th.textContent.trim ()).map ((n) => check (n, w.cols.includes (n), (on) => { w.cols = toggle (w.cols, n, on); })));
   if (w.type !== 'alerts') return null;
-  const kindsNow = () => w.kinds || ALERT_KINDS.map ((k) => k.key).filter ((k) => ! loadAlertPrefs ().hidden.includes (k));
   const name = el ('input', { type: 'text', maxLength: 40, value: w.name, placeholder: 'Alerts' });
   name.addEventListener ('input', () => { w.name = name.value.trim (); changed (); });
   const sev = el ('select', { ariaLabel: 'Severity' }, [['', 'Red and yellow'], ['red', 'Red only'], ['yellow', 'Yellow only']].map (([v, t]) => el ('option', { value: v, textContent: t, selected: v === w.sev })));
@@ -3918,13 +3932,13 @@ function widgetOptions (w, changed) {
   settings.addEventListener ('click', () => { renderAlertSettings (); $('alertsettings').showModal (); });
   const checks = el ('div', { className: 'checks' });
   const draw = () => {
-    const on = kindsNow (); checks.textContent = '';
+    const on = alertKindsOf (w); checks.textContent = '';
     for (const g of new Set (ALERT_KINDS.map ((k) => k.group)))
-      checks.append (el ('b', { textContent: g }), ...ALERT_KINDS.filter ((k) => k.group === g).map ((k) => check (k.name, on.includes (k.key), (v) => { w.kinds = toggle (kindsNow (), k.key, v); })));
+      checks.append (el ('b', { textContent: g }), ...ALERT_KINDS.filter ((k) => k.group === g).map ((k) => check (k.name, on.includes (k.key), (v) => { w.kinds = toggle (alertKindsOf (w), k.key, v); })));
   };
   const setAll = (label, kinds, tip) => { const b = el ('button', { type: 'button', textContent: label, title: tip }); b.addEventListener ('click', () => { w.kinds = kinds; draw (); changed (); }); return b; };
   draw ();
-  return el ('div', { className: 'widgetopts' }, [el ('div', { className: 'histbar' }, [el ('label', {}, ['Name ', name]), sev, el ('label', {}, ['Rows ', max]),
+  return el ('div', {}, [el ('div', { className: 'histbar' }, [el ('label', {}, ['Name ', name]), sev, el ('label', {}, ['Rows ', max]),
     setAll ('None', [], 'Untick every alert'), setAll ('As the Alerts page', null, 'Show the alerts that are on in Alert settings'), settings]), checks]);
 }
 
@@ -3973,7 +3987,7 @@ function fillWidget (w, body, title) {
     body.appendChild (wrap);
   } else if (w.type === 'alerts') {
     const prefs = loadAlertPrefs (), { m } = loadAlertMutes ();
-    const on = w.kinds || ALERT_KINDS.map ((k) => k.key).filter ((k) => ! prefs.hidden.includes (k));
+    const on = alertKindsOf (w);
     const order = new Map (ALERT_KINDS.map ((k, i) => [k.key, (sevOf (k, prefs) === 'red' ? 0 : 100) + i]));
     const sev = (a) => order.get (a.kind) < 100 ? 'red' : 'yellow';
     const list = (state.alertList || []).filter ((a) => on.includes (a.kind) && ! m.dismissed[a.id] && ! m.until[a.id] && (! w.sev || sev (a) === w.sev))
@@ -3992,9 +4006,10 @@ function fillWidget (w, body, title) {
 }
 $('dashadd').addEventListener ('change', () => {
   const type = $('dashadd').value; if (! type) return;
-  state.dash.push (newWidget (type)); state.dashEdit = true; saveDash (); renderDashboard ();
+  const w = newWidget (type); state.dash.push (w); state.dashOpen.add (w); state.dashEdit = true; saveDash (); renderDashboard ();
   $('dashgrid').lastElementChild.scrollIntoView ({ block: 'nearest' });
 });
+$('alertsettings').addEventListener ('close', renderDashboard); // the options show the settings' alerts
 $('dashedit').addEventListener ('click', () => { state.dashEdit = ! state.dashEdit; renderDashboard (); });
 $('dashreset').addEventListener ('click', () => {
   if (! confirm ('Replace your widgets with the original ones?')) return;
