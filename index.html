@@ -441,7 +441,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
         <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture against yours, war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
-        <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
+        <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, food wasted at the size limit (more than you set, also while you wait for the tech), entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
 
@@ -3340,6 +3340,8 @@ const ALERT_KINDS = [
   { key: 'flip', name: 'Culture flip risk', group: 'Happiness', sev: 'yellow' },
   { key: 'starving', name: 'Starving', group: 'Food and growth', sev: 'red' },
   { key: 'blocked', name: 'Growth blocked', group: 'Food and growth', sev: 'red' },
+  { key: 'foodwaste', name: 'Food wasted', group: 'Food and growth', sev: 'yellow',
+    limits: [['foodWaste', 'food a turn more than', 'Cities at their size limit with a full food box: the whole surplus is lost']] },
   { key: 'limit', name: 'Size limit ahead', group: 'Food and growth', sev: 'yellow' },
   { key: 'stagnant', name: 'Not growing', group: 'Food and growth', sev: 'yellow' },
   { key: 'unimproved', name: 'Unimproved tiles', group: 'Tiles', sev: 'yellow' },
@@ -3355,7 +3357,7 @@ const ALERT_KINDS = [
     limits: [['treasury', 'gold ≥', 'Gold in its treasury'], ['gpt', 'or gold a turn ≥', 'Gold a turn it agrees to pay']] },
 ];
 function loadAlertPrefs () {
-  const d = { hidden: [], sev: {}, treasury: 100, gpt: 10, chGold: 3, chShields: 3, mkGold: 3, bkGold: 3, snooze: 5, layout: 'table' };
+  const d = { hidden: [], sev: {}, treasury: 100, gpt: 10, foodWaste: 1, chGold: 3, chShields: 3, mkGold: 3, bkGold: 3, snooze: 5, layout: 'table' };
   try { return Object.assign (d, JSON.parse (localStorage.getItem ('civ3viewer.alerts') || '{}')); } catch (e) { return d; }
 }
 function saveAlertPrefs (p) { try { localStorage.setItem ('civ3viewer.alerts', JSON.stringify (p)); } catch (e) { /* ignore */ } }
@@ -3383,6 +3385,14 @@ function collectAlerts (res, prefs) {
   // ... and not when the city builds one now
   const building = (c, id) => c.buildType === 1 && c.buildId === id;
   const canLift = (c) => ! rules || (capIds (c).length > 0 && ! capIds (c).some ((id) => building (c, id)));
+  // What a city at its size limit waits for: the building, with the tech you still need for it
+  const waitsFor = (c) => { if (! rules) return 'a building that lifts the limit';
+    const f = c.size === maxTown ? 'allowsSize2' : 'allowsSize3', id = rules.buildings.findIndex ((b) => b[f] && ! b.wonder);
+    if (capIds (c).some ((k) => building (c, k))) return `${rules.buildings[c.buildId].name}, in production`;
+    if (capIds (c).length) return capName (c);
+    if (id < 0) return 'a building that lifts the limit';
+    const t = rules.techs[rules.buildings[id].requiredAdvance];
+    return rules.buildings[id].name + (t ? ` (needs ${t.name})` : ''); };
   const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const add = (kind, c, detail, tip) => out.push ({ id: `${kind}|${c.id}|${c.name}`, kind, who: c.name, city: true, tier: tierOf (c), detail, tip });
   for (const c of cs) {
@@ -3393,7 +3403,9 @@ function collectAlerts (res, prefs) {
     if (c.flip && c.flip.chance > 0) add ('flip', c, `${(c.flip.chance * 100).toFixed (2)}% a turn`, 'The game\'s rule, not checked against a flip');
     if (c.foodNet < 0) add ('starving', c, `−${-c.foodNet} food a turn, ${c.storedFood} stored: shrinks in ${Math.floor (c.storedFood / -c.foodNet) + 1} turns`);
     if (c.growthBlocked && canLift (c)) add ('blocked', c, `size ${c.size}: needs ${capName (c)}, +${c.foodNet} food lost a turn`);
-    else if (c.atSizeLimit && c.foodNet > 0 && canLift (c)) add ('limit', c, `size ${c.size}: needs ${capName (c)}, food box full in ${pl (c.grow, 'turn')}`);
+    if (c.growthBlocked && c.foodNet > prefs.foodWaste) add ('foodwaste', c, `${c.foodNet} food a turn, size ${c.size}, waits for ${waitsFor (c)}`,
+      'The food box is full, so the surplus is lost. Work tiles with more shields or commerce instead, or mine an irrigated tile');
+    if (! c.growthBlocked && c.atSizeLimit && c.foodNet > 0 && canLift (c)) add ('limit', c, `size ${c.size}: needs ${capName (c)}, food box full in ${pl (c.grow, 'turn')}`);
     if (c.foodNet === 0) add ('stagnant', c, `size ${c.size}, no food surplus${c.atSizeLimit && canLift (c) ? `; at its size limit (needs ${capName (c)})` : ''}`);
     if (c.unimproved && c.unimproved.length) {
       const n = {}; for (const t of c.unimproved) n[t] = (n[t] || 0) + 1;
