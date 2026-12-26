@@ -4572,6 +4572,7 @@ function empireMetrics (res, both, perBoth, sg, N) {
   const add = (group, key, label, value, unit = '', tip = '', icon = '') => out.push ({ group: METRIC_GROUPS[group], key, label, value: String (value), unit, tip, icon });
   const rs = res.research, cur = rs && rs.techs.find ((t) => t.current), left = cur && researchTurnsText (res, cur);
   add (0, 'science', 'Science', both ('science'), per, `After Library etc.${N.specSci ? `, including ${N.specSci} from scientists` : ''}`, 'science');
+  add (0, 'specSci', 'Science from specialists', both ('specSci'), per, 'From scientists; included in Science', 'science');
   add (0, 'researching', 'Researching', cur ? cur.name : rs ? 'nothing' : '?', left ? ` · ${left}` : '', 'The tech you research, and the turns left at your science');
   add (0, 'techs', 'Techs known', res.knownTechs ? `${res.knownTechs.size} of ${res.rules.techs.length}` : '?');
   add (0, 'culture', 'Culture', q (res.cities.reduce ((n, c) => n + c.culture, 0)), per, 'Culture a turn, all cities');
@@ -4580,6 +4581,7 @@ function empireMetrics (res, both, perBoth, sg, N) {
   add (1, 'corruption', 'Corruption', both ('corruption'), per, 'Commerce lost to corruption');
   add (1, 'netCommerce', 'Net commerce', both ('netCommerce'), per, 'Commerce after corruption');
   add (1, 'gold', 'Gold', both ('gold'), per, 'After Marketplace etc., tax collectors included', 'gold');
+  add (1, 'specGold', 'Gold from specialists', both ('specGold'), per, 'From tax collectors; included in Gold', 'gold');
   add (1, 'luxury', 'Luxury', both ('luxury'), per, 'After Marketplace etc., entertainers included', 'luxury');
   add (1, 'total', 'Gold + science + luxury', both ('total'), per, 'Before upkeep');
   add (1, 'mult', 'Commerce multiplier', '×' + both ('mult', (v) => v ? v.toFixed (2) : '–'), '', 'Commerce after Library, Marketplace etc. ÷ net commerce');
