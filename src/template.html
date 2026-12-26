@@ -226,6 +226,10 @@ select.sev.red { color: var(--red); } select.sev.yellow { color: var(--amber); }
 .widgethead .grip { cursor: grab; color: var(--muted); }
 .widgetopts { background: none; border: 1px dashed var(--line); border-radius: 6px; padding: 4px 10px; margin: 0 0 8px; }
 .widgetopts[open] { padding-bottom: 8px; }
+.mchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; color: var(--muted); }
+.mchip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); cursor: grab; }
+.mchip.dropat { outline: 2px solid var(--accent); }
+.researchtable tr.current td { font-weight: 700; }
 .widgetopts .checks { display: flex; flex-wrap: wrap; gap: 3px 16px; }
 .widgetopts .checks b { flex-basis: 100%; color: var(--muted); font-size: 12px; margin-top: 4px; }
 .widget .histbar { margin-bottom: 6px; }
@@ -434,7 +438,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
 
       <h3>Panels</h3>
       <dl>
-        <dt>Dashboard</dt><dd>The page you put together from widgets. <b>Add widget…</b> adds one; <b>Edit dashboard</b> shows the buttons to move (or drag), resize and remove them, and a line per Alerts or Diplomacy widget that unfolds its options. Click a widget's title to open its page. You can add several Alerts widgets, each with its own alerts; limits and severities come from <b>Alert settings…</b>.</dd>
+        <dt>Dashboard</dt><dd>The page you put together from widgets. <b>Add widget…</b> adds one; <b>Edit dashboard</b> shows the buttons to move (or drag), resize and remove them, and a line per Totals, Alerts or Diplomacy widget that unfolds its options. <b>Totals</b>: tick the metrics to show, then drag them (or use ◀ ▶) into order. <b>Research</b>: what each tech you can research costs by the game's own rule, and its turns at your science (or with your what-ifs). Click a widget's title to open its page. You can add several Alerts widgets, each with its own alerts; limits and severities come from <b>Alert settings…</b>.</dd>
         <dt>Summary cards</dt><dd>Your whole empire. Point at a line to see how it's worked out. With what-ifs (ticks, Try slider, Try government), changed figures show <i>now → then</i>.</dd>
         <dt>Forbidden Palace</dt><dd>The five best cities for a Forbidden Palace: coins and shields a turn it saves against none, by the game's corruption rule at your cities' current yields, under your government or the tried one. A built one is marked <i>(yours)</i>.</dd>
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
@@ -2549,6 +2553,7 @@ const WIDGETS = {
   warweariness: { name: 'War weariness', page: 'diplomacy', width: 4 },
   alerts: { name: 'Alerts', page: 'alerts', width: 6, many: true },
   // card: the Summary card it shows
+  research: { name: 'Research', page: 'summary', width: 3 },
   economy: { name: 'Economy', page: 'summary', width: 2, card: 'Economy' },
   production: { name: 'Production', page: 'summary', width: 2, card: 'Production' },
   food: { name: 'Food', page: 'summary', width: 2, card: 'Food' },
@@ -2562,7 +2567,10 @@ const WIDGETS = {
 };
 const WIDTHS = [[2, '⅓ width'], [3, '½ width'], [4, '⅔ width'], [6, 'Full width']];
 const DIPLO_WIDGET_COLS = ['Attitude', 'Status', 'Culture ratio', 'Techs you can buy', 'Techs you can sell', 'Treasury', 'Most gold per turn'];
-const newWidget = (type) => ({ type, width: WIDGETS[type].width, ...(type === 'alerts' ? { name: '', kinds: null, sev: '', max: 10 } : type === 'diplomacy' ? { cols: [...DIPLO_WIDGET_COLS] } : {}) });
+// The Totals widget: the metrics' headings, and those it starts with
+const METRIC_GROUPS = ['Science and culture', 'Economy', 'Production', 'Food', 'Cities and units', 'Per citizen'];
+const DEFAULT_METRICS = ['science', 'culture', 'units'];
+const newWidget = (type) => ({ type, width: WIDGETS[type].width, ...(type === 'alerts' ? { name: '', kinds: null, sev: '', max: 10 } : type === 'diplomacy' ? { cols: [...DIPLO_WIDGET_COLS] } : type === 'totals' ? { metrics: [...DEFAULT_METRICS] } : {}) });
 const defaultWidgets = () => ['totals', 'economy', 'warweariness', 'alerts', 'diplomacy'].map (newWidget);
 state.dash = (() => {
   try {
@@ -2631,9 +2639,12 @@ function refillWidgets (type) { if (panelOpen ('dashboard')) for (const box of $
 
 // The folded options' one line: what is picked
 function optionsLabel (w) {
+  if (w.type === 'totals') return `Metrics: ${metricsIn (w).length} of ${state.metrics.length}`;
   if (w.type === 'diplomacy') return `Columns: ${w.cols.length} of ${$('diplotable').tHead.rows[0].cells.length - 1}`;
   return `Alerts to show: ${alertKindsOf (w).length} of ${ALERT_KINDS.length} · ${{ red: 'red only', yellow: 'yellow only' }[w.sev] || 'red and yellow'} · up to ${w.max} rows`;
 }
+// The metrics a Totals widget shows, in its order
+function metricsIn (w) { return w.metrics.map ((k) => state.metrics.find ((m) => m.key === k)).filter (Boolean); }
 // The alert kinds a widget shows: its own, or those on in Alert settings
 function alertKindsOf (w) { return w.kinds || ALERT_KINDS.map ((k) => k.key).filter ((k) => ! loadAlertPrefs ().hidden.includes (k)); }
 
@@ -2645,6 +2656,35 @@ function widgetOptions (w, changed) {
   if (w.type === 'diplomacy')
     return el ('div', { className: 'checks' },
       [...$('diplotable').tHead.rows[0].cells].slice (1).map ((th) => th.textContent.trim ()).map ((n) => check (n, w.cols.includes (n), (on) => { w.cols = toggle (w.cols, n, on); })));
+  if (w.type === 'totals') {
+    const box = el ('div');
+    const draw = (focus) => {
+      const on = metricsIn (w), set = (list) => { w.metrics = list; changed (); };
+      const swap = (i, j) => { const l = on.map ((m) => m.key); [l[i], l[j]] = [l[j], l[i]]; set (l); draw ([l[j], j < i ? 0 : 1]); };
+      const btn = (text, tip, go, disabled) => { const b = el ('button', { type: 'button', className: 'mini', textContent: text, title: tip, ariaLabel: tip, disabled: !! disabled }); b.addEventListener ('click', go); return b; };
+      const chips = on.map ((m, i) => {
+        const chip = el ('span', { className: 'mchip', draggable: true }, [btn ('◀', `Move ${m.label} earlier`, () => swap (i, i - 1), i === 0), btn ('▶', `Move ${m.label} later`, () => swap (i, i + 1), i === on.length - 1),
+          el ('span', { textContent: m.label }), btn ('✕', `Remove ${m.label}`, () => { set (on.filter ((x) => x !== m).map ((x) => x.key)); draw (); })]);
+        chip.dataset.key = m.key;
+        chip.addEventListener ('dragstart', (e) => { e.stopPropagation (); state.metricDrag = { w, key: m.key }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData ('text/plain', m.label); });
+        chip.addEventListener ('dragend', () => { state.metricDrag = null; });
+        const here = () => state.metricDrag && state.metricDrag.w === w && state.metricDrag.key !== m.key;
+        chip.addEventListener ('dragover', (e) => { if (here ()) { e.preventDefault (); e.stopPropagation (); chip.classList.add ('dropat'); } });
+        chip.addEventListener ('dragleave', () => chip.classList.remove ('dropat'));
+        chip.addEventListener ('drop', (e) => { if (! here ()) return; e.preventDefault (); e.stopPropagation ();
+          const l = on.map ((x) => x.key), from = l.indexOf (state.metricDrag.key); l.splice (i, 0, ...l.splice (from, 1)); state.metricDrag = null; set (l); draw (); });
+        return chip;
+      });
+      const checks = el ('div', { className: 'checks' });
+      for (const g of METRIC_GROUPS) checks.append (el ('b', { textContent: g }), ...state.metrics.filter ((m) => m.group === g).map ((m) =>
+        { const l = check (m.label, on.includes (m), (v) => { w.metrics = toggle (on.map ((x) => x.key), m.key, v); }, m.tip); l.addEventListener ('change', () => { draw (); const c = [...box.querySelectorAll ('.checks input')].find ((x) => x.dataset.key === m.key); if (c) c.focus (); }); l.querySelector ('input').dataset.key = m.key; return l; }));
+      box.textContent = '';
+      box.append (el ('div', { className: 'mchips', title: 'The order shown: drag, or use ◀ ▶' }, chips.length ? chips : ['Tick a metric below.']), checks);
+      if (focus) { const c = [...box.querySelectorAll ('.mchip')].find ((x) => x.dataset.key === focus[0]), b = c && c.querySelectorAll ('button'); if (b) (b[focus[1]].disabled ? b[1 - focus[1]] : b[focus[1]]).focus (); }
+    };
+    draw ();
+    return box;
+  }
   if (w.type !== 'alerts') return null;
   const name = el ('input', { type: 'text', maxLength: 40, value: w.name, placeholder: 'Alerts' });
   name.addEventListener ('input', () => { w.name = name.value.trim (); changed (); });
@@ -2671,8 +2711,29 @@ function fillWidget (w, body, title) {
   title.textContent = w.type === 'alerts' && w.name || WIDGETS[w.type].name;
   body.textContent = '';
   if (w.type === 'totals') {
-    body.appendChild (el ('div', { className: 'dashtotals', innerHTML: state.empireTotals.map ((t) =>
-      `<span class="tot" title="${t.tip}">${t.icon ? `<img src="${ICONS[t.icon]}" alt="">` : ''}${t.label} <span><b>${t.value}</b>${t.unit}</span></span>`).join ('') }));
+    const list = metricsIn (w);
+    if (! list.length) return void note ('No metrics picked: Edit dashboard, then tick some.');
+    body.appendChild (el ('div', { className: 'dashtotals' }, list.map ((t) => el ('span', { className: 'tot', title: t.tip }, [
+      ...(t.icon && ICONS[t.icon] ? [el ('img', { src: ICONS[t.icon], alt: '' })] : []), `${t.label} `, el ('span', { innerHTML: `<b>${t.value}</b>${t.unit}` })]))));
+  } else if (w.type === 'research') {
+    const rs = res.research;
+    if (! rs) return void note ('Not available for this save.');
+    if (! rs.techs.length) return void note ('No tech to research now.');
+    const { now, then } = state.science, n = (v) => v.toLocaleString (), changed = now !== then;
+    const rows = [...rs.techs].sort ((a, b) => b.current - a.current || a.cost - b.cost || a.name.localeCompare (b.name)).map ((t) => {
+      const x = res.researchTurns (t, then), off = t.full && t.full > t.cost ? Math.round (100 * (1 - t.cost / t.full)) : 0;
+      const limit = x && x.limit ? (x.limit === 'min' ? `The rules allow no tech in fewer than ${rs.limits.minTurns} turns` : `The rules finish a tech in at most ${rs.limits.maxTurns} turns`) : '';
+      const turns = el ('td', { title: limit, innerHTML: researchTurnsText (res, t).replace (/ turns?/g, '') + (limit ? '*' : '') });
+      return el ('tr', { className: t.current ? 'current' : '' }, [
+        el ('td', { className: 'l', textContent: t.name + (t.current ? ' (researching)' : '') }),
+        el ('td', { textContent: n (t.cost), title: off ? `${n (t.full)} without the discount for civilizations that know it` : '' }),
+        el ('td', { textContent: t.current ? n (Math.max (0, t.cost - rs.stored)) : n (t.cost), title: t.current ? `${n (rs.stored)} beakers stored` : '' }), turns,
+        el ('td', { className: 'l', textContent: off ? `−${off}% (${t.knownBy.length} civ${t.knownBy.length === 1 ? '' : 's'})` : '', title: off ? `Known by ${t.knownBy.join (', ')}` : '' })]);
+    });
+    const th = (t, tip, c = '') => el ('th', { textContent: t, title: tip, className: c });
+    body.append (el ('div', { className: 'diplowrap' }, [el ('table', { className: 'researchtable' }, [el ('thead', {}, [el ('tr', {}, [th ('Technology', 'The techs you can research now', 'l'), th ('Cost', 'Beakers, by the game\'s own rule'),
+      th ('Left', 'Beakers still to collect'), th ('Turns', '* set by the shortest or longest research time of the rules'), th ('Discount', 'Living civilizations you have contact with that know the tech make it cheaper', 'l')])]), el ('tbody', {}, rows)])]),
+      el ('p', { className: 'panelnote', innerHTML: `At ${n (now)}${changed ? ` → <span class="changed">${n (then)}</span>` : ''} science a turn. * shortest or longest research time.` }));
   } else if (WIDGETS[w.type].card) {
     const card = $('summary').querySelector (`[data-card="${WIDGETS[w.type].card}"]`);
     if (! card) return void note ('Not available for this save.');
@@ -3056,18 +3117,61 @@ function renderSummary (res) {
       `<span class="k" title="Food + shields + commerce">Productivity</span><span>${perBoth ('prodAll')}</span><span>${perBoth ('prodUsable')}</span>` +
       `<span class="k" title="Usable food + shields after waste + gold, science and luxury after Library, Marketplace etc. Specialists' output not included.">Modified productivity</span><span>–</span><span>${perBoth ('modProd')}</span>`, true) + fpCard (res);
   $('summary').hidden = false;
-  state.empireTotals = empireTotals (res, both, N);
+  state.science = { now: N.science, then: T.science };
+  state.metrics = empireMetrics (res, both, perBoth, sg, N);
 }
 
-// The Dashboard's totals per turn, from the Summary's figures; both formats a figure as "now → then"
-function empireTotals (res, both, N) {
-  return [
-    { icon: 'science', label: 'Science', value: both ('science'), unit: '/turn', tip: `Science per turn, all cities, after Library etc.${N.specSci ? `, including ${N.specSci} from scientists` : ''}` },
-    { label: 'Culture', value: res.cities.reduce ((n, c) => n + c.culture, 0).toLocaleString (), unit: '/turn',
-      tip: `Culture per turn, all cities${res.myCulture ? `. Total so far: ${res.myCulture.total.toLocaleString ()}` : ''}` },
-    { icon: 'upkeep', label: 'Unit upkeep', value: res.unitSupport ? both ('units') : '?', unit: ' gold/turn',
-      tip: res.unitSupport ? `Gold per turn for units above the free ones: ${res.units.total} units, ${res.units.free} of them need no support` : 'Load the rules (conquests.biq) to see it' }
-  ];
+// Every figure the Totals widget can show, from the Summary's; both formats a figure as "now → then"
+function empireMetrics (res, both, perBoth, sg, N) {
+  const out = [], per = '/turn', q = (v) => v === null || v === undefined ? '?' : v.toLocaleString ();
+  const add = (group, key, label, value, unit = '', tip = '', icon = '') => out.push ({ group: METRIC_GROUPS[group], key, label, value: String (value), unit, tip, icon });
+  const rs = res.research, cur = rs && rs.techs.find ((t) => t.current), left = cur && researchTurnsText (res, cur);
+  add (0, 'science', 'Science', both ('science'), per, `After Library etc.${N.specSci ? `, including ${N.specSci} from scientists` : ''}`, 'science');
+  add (0, 'researching', 'Researching', cur ? cur.name : rs ? 'nothing' : '?', left ? ` · ${left}` : '', 'The tech you research, and the turns left at your science');
+  add (0, 'techs', 'Techs known', res.knownTechs ? `${res.knownTechs.size} of ${res.rules.techs.length}` : '?');
+  add (0, 'culture', 'Culture', q (res.cities.reduce ((n, c) => n + c.culture, 0)), per, 'Culture a turn, all cities');
+  add (0, 'cultureTotal', 'Total culture', q (res.myCulture && res.myCulture.total));
+  add (1, 'commerce', 'Commerce', both ('commerce'), per, 'From tiles, before corruption', 'gold');
+  add (1, 'corruption', 'Corruption', both ('corruption'), per, 'Commerce lost to corruption');
+  add (1, 'netCommerce', 'Net commerce', both ('netCommerce'), per, 'Commerce after corruption');
+  add (1, 'gold', 'Gold', both ('gold'), per, 'After Marketplace etc., tax collectors included', 'gold');
+  add (1, 'luxury', 'Luxury', both ('luxury'), per, 'After Marketplace etc., entertainers included', 'luxury');
+  add (1, 'total', 'Gold + science + luxury', both ('total'), per, 'Before upkeep');
+  add (1, 'mult', 'Commerce multiplier', '×' + both ('mult', (v) => v ? v.toFixed (2) : '–'), '', 'Commerce after Library, Marketplace etc. ÷ net commerce');
+  add (1, 'deals', 'From deals', sg (N.deals), ' gold/turn', 'Gold a turn from other civilizations, less what you pay');
+  add (1, 'upkeep', 'Building upkeep', both ('upkeep'), ' gold/turn', 'Maintenance of your buildings', 'upkeep');
+  add (1, 'units', 'Unit upkeep', res.unitSupport ? both ('units') : '?', ' gold/turn', res.unitSupport ? `Units above the free ones: ${res.units.total} units, ${res.units.free} of them need no support` : 'Load the rules (conquests.biq) to see it', 'upkeep');
+  add (1, 'goldNet', 'Net gold', both ('goldNet', sg), per, 'Gold and deals − building upkeep − unit upkeep', 'gold');
+  add (1, 'treasury', 'Treasury', q (res.treasury), ' gold', '', 'gold');
+  add (2, 'shields', 'Shields', both ('shields'), per, 'From tiles, before waste', 'shield');
+  add (2, 'waste', 'Waste', both ('waste'), per, 'Shields lost to waste');
+  add (2, 'netShields', 'Net shields', both ('netShields'), per, 'After waste, with Factory and power plant bonuses', 'shield');
+  add (3, 'surplus', 'Food surplus', both ('surplus', sg), per, 'Net food of all cities with a surplus', 'food');
+  add (3, 'usableSurplus', 'Surplus that grows cities', both ('usableSurplus', sg), per, 'Surplus in cities that can grow', 'food');
+  add (3, 'wasted', 'Food wasted', both ('wasted'), per, 'Surplus in cities whose food box is full at their size limit');
+  add (3, 'deficit', 'Food deficit', both ('deficit'), per, 'Food missing in starving cities');
+  const t = res.rules ? res.rules.maxTown : 6, m = res.rules ? res.rules.maxCity : 12, n = (f) => res.cities.filter (f).length;
+  add (4, 'cities', 'All cities', res.cities.length);
+  add (4, 'towns', 'Towns', n ((c) => c.size <= t), '', `Size 1–${t}`);
+  add (4, 'mid', 'Cities', n ((c) => c.size > t && c.size <= m), '', `Size ${t + 1}–${m}`);
+  add (4, 'metros', 'Metropolises', n ((c) => c.size > m), '', `Size ${m + 1} and above`);
+  add (4, 'citizens', 'Citizens', both ('citizens'));
+  add (4, 'unitCount', 'Units', q (res.units && res.units.total));
+  add (4, 'workers', 'Workers', q (res.workers && res.workers.own), '', 'Of your own nationality');
+  add (4, 'captured', 'Captured workers', q (res.workers && res.workers.captured), '', 'Of another nationality');
+  const w = res.workers;
+  add (4, 'workersPerCity', 'Work force per city', w && res.cities.length ? ((w.ownRate + w.capturedRate / 2) * (w.techFactor || 1) / res.cities.length).toFixed (2) : '?', '', 'A captured worker counts ½; a tech that doubles the work rate counts ×2');
+  for (const [key, label, tip] of [['food', 'Food', 'From tiles'], ['foodUsable', 'Usable food', 'Without the wasted surplus'], ['shields', 'Shields', 'Before waste'], ['netShields', 'Net shields', 'After waste'],
+    ['commerce', 'Commerce', 'Before corruption'], ['netCommerce', 'Net commerce', 'After corruption'], ['prodAll', 'Productivity', 'Food + shields + commerce'],
+    ['prodUsable', 'Usable productivity', 'Usable food + net shields + net commerce'], ['modProd', 'Modified productivity', 'Usable food + net shields + gold, science and luxury after Library, Marketplace etc.']])
+    add (5, 'per_' + key, label + ' per citizen', perBoth (key), '', tip);
+  return out;
+}
+// Turns to finish a tech at your science, as "now → then" with a what-if
+function researchTurnsText (res, t) {
+  const f = (sci) => { const x = res.researchTurns (t, sci); return x ? `${x.turns} turn${x.turns === 1 ? '' : 's'}` : 'never'; };
+  const now = f (state.science.now), then = f (state.science.then);
+  return now === then ? now : `${now} → <span class="changed">${then}</span>`;
 }
 
 // Towns, cities and metropolises by the rules' size limits (RULE: town up to maxTown, city up to maxCity)

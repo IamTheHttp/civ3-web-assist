@@ -88,7 +88,7 @@ const Civ3Parse = (() => {
 			goods: good ? good.map ((e) => ({ name: readAscii (b, e + 4, 24), type: i32 (e + 60), prereq: i32 (e + 76), food: i32 (e + 80), shields: i32 (e + 84), commerce: i32 (e + 88) })) : [],
 			// TECH +72 era, +88..+100 prerequisites (-1: none), +104 flags (0x80000: cannot be traded; 0x40000: doubles the
 			// work rate of workers, C3X ATF_Doubles_Work_Rate_Of_Workers; default rules: Replaceable Parts)
-			techs: tech ? tech.map ((e) => ({ name: readAscii (b, e + 4, 32), era: i32 (e + 72),
+			techs: tech ? tech.map ((e) => ({ name: readAscii (b, e + 4, 32), cost: i32 (e + 68), era: i32 (e + 72),
 				prereqs: [0, 1, 2, 3].map ((j) => i32 (e + 88 + 4 * j)).filter ((x) => x >= 0), noTrade: (i32 (e + 104) & 0x80000) !== 0,
 				// Trade by sea: routes over Sea and over Ocean tiles
 				seaTrade: (i32 (e + 104) & 0x2000) !== 0, oceanTrade: (i32 (e + 104) & 0x4000) !== 0,
@@ -119,13 +119,16 @@ const Civ3Parse = (() => {
 			// +92 / +96: free units for an AI player, and more per city (GOG 0x55D310)
 			difficulties: diff.map ((e) => ({ name: readAscii (b, e + 4, 64), contentCitizens: i32 (e + 68), costFactor: i32 (e + 104),
 				aiFreeUnits: i32 (e + 92), aiFreeUnitsPerCity: i32 (e + 96), flipUnitWeight: i32 (e + 120), optimalPercent: i32 (e + 108), corruptionPercent: i32 (e + 116) })),
-			worldSizes: wsiz.map ((e) => ({ optimalCities: i32 (e + 4) })),
+			worldSizes: wsiz.map ((e) => ({ optimalCities: i32 (e + 4), techRate: i32 (e + 8) })),
 			civs: [], maxTown: 6, maxCity: 12,
 			calendar: game ? calendarOf (b, game[0]) : null
 		};
 		if (rule) {
 			const t = i32 (rule[0] + 288), c = i32 (rule[0] + 292);
 			if (t > 0 && c > t && c < 1000) { r.maxTown = t; r.maxCity = c; }
+			// Research (OpenCiv3 Rule.cs): after the spaceship parts (one int each) and the culture level names (64 bytes each)
+			const cult = rule[0] + 264 + 4 * i32 (rule[0] + 100), after = cult + 4 + 64 * i32 (cult);
+			if (after > cult && after + 24 <= rule[0] + 4 + i32 (rule[0])) r.research = { futureCost: i32 (after + 8), maxTurns: i32 (after + 16), minTurns: i32 (after + 20) };
 		}
 		if (race) for (const e of race) {
 			// City and great-leader name lists, and 4 eras x 520 bytes of artwork paths, come before the fixed fields
@@ -1014,6 +1017,7 @@ const Civ3Parse = (() => {
 				return { ...parts, net: parts.cities + gIn - gOut - parts.upkeep - support };
 			};
 			const routeTo = tradeRoutes ();
+			result.treasury = i32 (mine + 48) + i32 (mine + 52);
 			leads.forEach ((o, k) => {
 				const id = i32 (o + 8), race = i32 (o + 12);
 				if (id <= 0 || id === player || id >= 32 || race < 0 || ! rules.civs[race]) return;
@@ -1061,6 +1065,45 @@ const Civ3Parse = (() => {
 					rules.goods.forEach ((g, n) => { for (const j of ids) { const e = t.rows + 96 * n + 3 * j;
 						if (j !== q && b[e] && b[e + 1]) { deals++; if (routeTo (q, j).ok) routed++; } } }); }
 				if (deals) diag.push (`Trade routes: ${routed} of ${deals} resource deals in force have a route by the game's rule`);
+			}
+			// Research. The cost of a tech in beakers, transcribed from the game (GOG 0x569C10), integer steps as in the exe:
+			//   v = TECH cost × f × (D − n) / D, D = 7 × (players − 1) / 4, n = living civs you have contact with that know it
+			//   cost = v × the world size's tech rate / (10 × the difficulty's cost factor, at most 10), at least 1
+			// f = 10 for a human, the difficulty's factor for an AI; halved with accelerated production; 1..10. players = the
+			// remaining players' bits, the barbarians' included.
+			// A turn limit then applies to the cost (0x569E80): at least minTurns × and at most maxTurns × the science per turn.
+			{
+				const R = rules.research, size = world && rules.worldSizes[world.sizeId], dv = rules.difficulties[result.difficultyId];
+				if (techsOk && size && size.techRate > 0 && dv) {
+					let bits = 0; for (let k = 0; k < 32; k++) bits += (remaining >>> k) & 1;
+					const D = tdiv (7 * bits - 7, 4), nT = rules.techs.length;
+					const costFor = (lo, t) => {
+						const id = i32 (lo + 8), human = ((humanBits >>> id) & 1) === 1;
+						const f = Math.max (1, Math.min (10, result.accelerated ? tdiv (human ? 10 : dv.costFactor, 2) : human ? 10 : dv.costFactor));
+						const known = [];
+						if (t < nT) for (let k = 1; k < 32; k++) if (alive (k) && (i32 (lo + 3740 + 4 * k) & 1) && knows (k, t)) known.push (k);
+						const v = t >= nT ? (R ? R.futureCost * f : 0) : D ? tdiv ((D - known.length) * rules.techs[t].cost * f, D) : 0;
+						return { cost: Math.max (1, tdiv (v * size.techRate, 10 * Math.min (10, dv.costFactor))), known, full: t >= nT ? null : Math.max (1, tdiv (rules.techs[t].cost * f * size.techRate, 10 * Math.min (10, dv.costFactor))) };
+					};
+					const open = rules.techs.map ((t, k) => k).filter ((k) => ! knows (player, k) && rules.techs[k].era >= 0 && rules.techs[k].era <= i32 (mine + 224) && rules.techs[k].prereqs.every ((x) => knows (player, x)));
+					if (result.knownTechs.size === nT) open.push (nT);
+					const current = i32 (mine + 232), stored = i32 (mine + 228), turns = i32 (mine + 236);
+					const civName = (k) => { const c = leadOf[k] && rules.civs[i32 (leadOf[k] + 12)]; return c ? c.noun : `Player ${k}`; };
+					result.research = {
+						current, stored, turns, limits: R || null,
+						techs: open.map ((k) => { const c = costFor (mine, k); return { id: k, name: k < nT ? rules.techs[k].name : 'Future tech', era: k < nT ? rules.techs[k].era : null, cost: c.cost, full: c.full, knownBy: c.known.map (civName), current: k === current }; })
+					};
+					result.techCostOf = (p, t) => leadOf[p] ? costFor (leadOf[p], t) : null;
+					// Turns to finish with this science per turn (GOG 0x566150), the turn limits applied; null with no science
+					result.researchTurns = (t, science) => {
+						if (! (science > 0)) return null;
+						const cur = t.current, a = cur ? stored : 0, n = cur ? turns : 0, left = Math.max (0, t.cost - a);
+						const lo = R ? Math.max (0, R.minTurns - n) * science : 0, hi = R ? Math.max (0, R.maxTurns - n) * science : Infinity;
+						const need = hi < lo || left < lo ? lo : Math.min (left, hi);
+						return { turns: Math.max (1, Math.ceil (need / science)), limit: need === left ? '' : need === lo ? 'min' : 'max' };
+					};
+					diag.push (`Research: ${open.length} techs open; tech rate ${size.techRate}, difficulty factor ${dv.costFactor}, ${bits} players with the barbarians` + (R ? `, ${R.minTurns} to ${R.maxTurns} turns` : ''));
+				}
 			}
 			// Who holds each luxury and strategic resource, among you and the living civs you have met. Own sources: CITY +132
 			// (what the civ's cities reach), with the count available after exports. Imports: the Leader +5652 row (bytes 0

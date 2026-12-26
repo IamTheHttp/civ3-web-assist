@@ -126,6 +126,14 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
   Astronomy, the Great Lighthouse, Navigation / Magnetism). By air and sea the two cities' owners must be at peace. Links
   chain. Checked: all 65 resource deals in force on 5 saves have a route (237 of 594 civ pairs do); with this network,
   connected source tiles − exports = the stored count in 324 of 325. Not seen on a save: air routes, sea blockades.
+- Tech cost in beakers (exe 0x569C10; transcribed, **not compared with the game's screen**): v = TECH +68 × f × (D − n) / D,
+  D = 7 × (players − 1) / 4 (players = bits of GAME +84, the barbarians' included), n = living civs you have contact with
+  that know the tech; cost = v × tech rate (WSIZ +8) / (10 × DIFF +104, at most 10), at least 1. f = 10 for a human, DIFF
+  +104 for an AI; halved with accelerated production; 1..10. Future tech: RULE future cost, no discount. Turn limits
+  (0x569E80): the beakers to collect are at least (min − turns done) and at most (max − turns done) × science a turn (RULE:
+  4 and 50 by default). Turns = beakers left / science, rounded up (0x566150). LEAD +224 era, +228 beakers stored, +232
+  tech researched, +236 turns done. Every living civ on 5 saves has fewer beakers stored than its tech costs. Not
+  modelled: the science age of a scientific leader (science × 1.25, Leader +5584, not found in the save).
 - Culture flip (exe 0x4B28D0, each city every turn; transcribed, **not checked against a flip**): needs GAME +17 bit 7
   (culture flipping on); a capital or a city with flip immunity (CITY +64 turns) never flips. Per other living civ k:
   P = k's citizens in the city (CTZN +296 = k's race; twice if CTZN +8 is set, always 0 on the saves) + k's tiles among
