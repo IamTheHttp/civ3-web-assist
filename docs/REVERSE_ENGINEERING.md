@@ -19,7 +19,7 @@ Everything here was verified against the player's files unless marked *(inferred
 - **CTZN** × count, 308 bytes each: +272 type (0 happy, 1 content, 2 unhappy, 3 resister, 4 specialist), +292 specialist type (CTZN index in rules: 1 entertainer, 2 tax collector, 3 scientist…), +296 nationality = **civilization (RACE) index**, not player number.
 - **TILE** (212 bytes, first header length 36, row by row, W/2 per row): +8 river edges, +12 resource (GOOD index), +30 city id,
   +34 continent/water body, +52 flags (bit0 road, 1 railroad, 2 mine, 3 irrigation, 6 pollution), +57 terrain (high nibble:
-  the terrain used for yields), +62 bit0 grassland bonus shield, +104 id of the city working the tile.
+  the terrain used for yields), +62 bit0 grassland bonus shield, +84 explored by (bit k = player k), +104 id of the city working the tile.
 - **UNIT** (length 472; OpenCiv3 Unit.cs): +28 owner (player), +32 nationality (civilization), +40 type (PRTO index).
 - Then **BINF** (+8 count = number of building types, 12-byte history entries: year, builder civ, culture) and **BITM** (+8: 256-bit bitmap of buildings the city has **now**).
 - Self-checks that pass on real data: gold+lux+sci == +512 (42/42); raw shields − waste == +508 (42/42).
@@ -33,7 +33,9 @@ Sections: name(4) + count + entries each starting with their length. Offsets fro
   Wealth 29, Forbidden Palace 56, Stock Exchange 76, Secret Police HQ 82. 83 buildings.
 - **TERR** (after a bitmap of possible resources, one bit each rounded up to bytes): +0 name, +64 irrigation, +68 mining,
   +72 road bonus, +84 food, +88 shields, +92 commerce. **GOOD**: +4 name, +76 prerequisite tech, +80 food, +84 shields,
-  +88 commerce. BLDG: +208 production (quarters), +224 obsolete by tech; flag bits: +237 bit5 power plant, +250 bit1 tourist attraction, +238 bit7 shields on water, +239 bit0 food on water (Harbor), bit1 commerce on water.
+  +88 commerce. BLDG: +208 production (quarters), +224 obsolete by tech; flag bits: +237 bit5 power plant, +250 bit1 tourist attraction, +238 bit7 shields on water, +239 bit0 food on water (Harbor), bit1 commerce on water,
+  +238 bit4 trade by sea (Harbor), bit5 trade by air (Airport), +248 bit0 safe sea travel (the Great Lighthouse). TECH: +104 flags, 0x2000 trade over Sea,
+  0x4000 trade over Ocean.
 - **PRTO**: +8 name[32], +84 cost (plain shields), +208 needs support (C3X `UnitType.requires_support`). **GOVT**: +28 name, +380 corruption level (0 minimal, 1 nuisance,
   2 problematic, 3 rampant, 4 catastrophic, 5 communal), +396 number of governments, then 3 ints per government; the offsets after it here are for the default 8 and move
   12 bytes per further government (11 in the EME mod: +36). +516 required advance, +520 slider rate limit

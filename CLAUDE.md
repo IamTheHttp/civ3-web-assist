@@ -106,10 +106,9 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
   (confirmed in-game). Strategic resources: GOOD +60 class 2. An AI sells a resource only with a spare source: the game keeps
   per civ a byte of available sources − 1 (Leader +5656, readers add 1; trade check exe 0x55EAE0). The save holds it after
   the fixed LEAD part (Leader load 0x5599A7..0x559B55): GOOD count × 96 bytes (Leader +5652), GOOD count bytes (+5656),
-  then 5 arrays of LEAD +392 ints, then the CULT record. Byte + 1 = connected source tiles − the resource's exports on
-  4 saves with default rules: 192 of 195 (the other 3: a tile the road estimate below counts and the game doesn't);
-  left out: strategic resources the civ can't use yet (byte 0). Fallback without the bytes: resource tiles (TILE +12) in the civ's borders (TILE +9) linked to one of its
-  cities by road, railroad, river or city tiles (rivers assumed to connect; harbours not followed). You can sell your
+  then 5 arrays of LEAD +392 ints, then the CULT record. Byte + 1 = connected source tiles − the resource's exports
+  (check: "Trade routes" below); left out: strategic resources the civ can't use yet (byte 0). Fallback without the bytes: resource tiles (TILE +12) in the civ's borders (TILE +9) linked to one of its
+  cities by a chain of road tiles (rivers don't connect; harbours not followed). You can sell your
   last one (confirmed in-game), but the Diplomacy columns list a good on either side only with 2 or more available.
   Treasury = LEAD +48 + +52 (`Leader_set_treasury` 0x4C2350; France 100, confirmed in-game). 0x55DA60 caps only the gold per turn
   that you offer. An AI refuses to pay more gold per turn than its net gold per turn − its cities − 1
@@ -118,6 +117,15 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
   paid (living players) − building upkeep (CITY +20) − unit support; an AI gets DIFF +92 more free units and DIFF +96 per
   city (Monarch 4 and 1; exe 0x55D310). Not transcribed: a per-city term (City +624 in memory) and interest. The same rule
   gives your +33.
+- Trade routes (Diplomacy "Trade route"; techs and gold don't need one): a resource deal (exe 0x55E9B0) needs contact, two
+  capitals, no trade embargo (LEAD +4124[32], either side) and a link between the capitals in the network of **either** civ
+  (0x57F0A0). A civ's network (`Trade_Net_recompute_city_connections` 0x57D980) joins every city on the map: by road (TILE
+  +52 bit 0 on every tile, not in territory of a civ it is at war with, 0x5DA060; rivers don't count), by air (BLDG +236
+  bit 21 at both ends), by sea (bit 20 at both ends, not obsolete; water or city tiles explored by the civ, TILE +84 bit;
+  no enemy territory or fighting unit on the way; Sea needs TECH +104 0x2000 or a BLDG +248 bit 0 wonder, Ocean 0x4000:
+  Astronomy, the Great Lighthouse, Navigation / Magnetism). By air and sea the two cities' owners must be at peace. Links
+  chain. Checked: all 65 resource deals in force on 5 saves have a route (237 of 594 civ pairs do); with this network,
+  connected source tiles − exports = the stored count in 324 of 325. Not seen on a save: air routes, sea blockades.
 - Culture flip (exe 0x4B28D0, each city every turn; transcribed, **not checked against a flip**): needs GAME +17 bit 7
   (culture flipping on); a capital or a city with flip immunity (CITY +64 turns) never flips. Per other living civ k:
   P = k's citizens in the city (CTZN +296 = k's race; twice if CTZN +8 is set, always 0 on the saves) + k's tiles among

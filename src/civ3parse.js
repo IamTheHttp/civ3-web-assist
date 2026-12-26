@@ -69,6 +69,8 @@ const Civ3Parse = (() => {
 				// +1 food / shield / commerce on water tiles of a large water body (Harbor, Offshore Platform, Commercial Dock)
 				// Tourist attraction (+248 bit 17): commerce once the building is over 1000 years old
 				touristAttraction: ((b[e + 250] >> 1) & 1) !== 0,
+				// Trade routes: a harbour (+236 bit 20), an airport (bit 21); safe sea travel (+248 bit 0, the Great Lighthouse)
+				waterTrade: ((b[e + 238] >> 4) & 1) !== 0, airTrade: ((b[e + 238] >> 5) & 1) !== 0, seaWonder: (b[e + 248] & 1) !== 0,
 				// War weariness (GOG 0x4BD780): +236 bit 22 removes size/4 faces in its city (Police Station); wonder flag
 				// +248 bit 11 removes 1 face in every city of its owner (Universal Suffrage)
 				reducesWarWeariness: ((b[e + 238] >> 6) & 1) !== 0, warWearinessWonder: ((b[e + 249] >> 3) & 1) !== 0,
@@ -88,6 +90,8 @@ const Civ3Parse = (() => {
 			// work rate of workers, C3X ATF_Doubles_Work_Rate_Of_Workers; default rules: Replaceable Parts)
 			techs: tech ? tech.map ((e) => ({ name: readAscii (b, e + 4, 32), era: i32 (e + 72),
 				prereqs: [0, 1, 2, 3].map ((j) => i32 (e + 88 + 4 * j)).filter ((x) => x >= 0), noTrade: (i32 (e + 104) & 0x80000) !== 0,
+				// Trade by sea: routes over Sea and over Ocean tiles
+				seaTrade: (i32 (e + 104) & 0x2000) !== 0, oceanTrade: (i32 (e + 104) & 0x4000) !== 0,
 				doublesWorkRate: (i32 (e + 104) & 0x40000) !== 0 })) : [],
 			// +208: the unit needs support (C3X UnitType.requires_support)
 			units: prto ? prto.map ((e) => ({ name: readAscii (b, e + 8, 32), cost: i32 (e + 84), requiresSupport: i32 (e + 208) !== 0,
@@ -629,6 +633,7 @@ const Civ3Parse = (() => {
 		// Fresh water: a river on the city tile, or a lake next to it (a water body of at most 20 tiles; the size limit is
 		// an assumption, the save tested had only one-tile lakes). Coastal: any water next to the city.
 		result.tiles = false;
+		let mapTiles = null; // the map's helpers, for the trade routes
 		if (world && rules && rules.terrains.length) {
 			const water = new Set (rules.terrains.map ((n, k) => /coast|sea|ocean/i.test (n) ? k : -1).filter ((k) => k >= 0));
 			const first = findAll (b, 'TILE', gameOff).find ((o) => i32 (o + 4) === 36);
@@ -651,14 +656,15 @@ const Civ3Parse = (() => {
 						c.freshWater = c.river || c.lake;
 					}
 					result.tiles = true;
+					mapTiles = { tile, terrain, isWater, first, count, around, W };
 					result.tileOwnerAt = (x, y) => { const o = tile (x, y); return o < 0 ? -1 : b[o + 9]; }; // TILE +9: territory owner
 					// Sources per civ: resource tiles in its territory (TILE +12 GOOD, +9 owner) connected to one of its cities.
 					// The game keeps per civ and resource a byte of spare sources (sources − 1; its readers add 1); an AI sells a
 					// resource only when it is above 0 (exe 0x55EAE0, Leader +5656). A tile counts only when connected: the game
 					// keeps per tile and civ the connected city (Tile +110 connected_city_ids, −1: none; Trade_Net_recompute_resources
-					// 0x57E450), not in the save. Here: a chain of tiles with a road or railroad (TILE +52 bits 0-1), a river
-					// (+8) or a city (+30) from the resource tile to a city of the owner; harbours and airports aren't followed.
-					const cols = W / 2, linked = (o) => (b[o + 52] & 3) !== 0 || b[o + 8] !== 0 || i16 (o + 30) >= 0;
+					// 0x57E450), not in the save. Here: a chain of tiles with a road (TILE +52 bit 0; rivers don't connect, exe
+					// 0x5DA060) from the resource tile to a city of the owner; harbours and airports aren't followed.
+					const cols = W / 2, linked = (o) => (b[o + 52] & 1) !== 0;
 					const reach = {}; // owner -> Set of tile offsets connected to its cities
 					const connectedFor = (own) => {
 						if (reach[own]) return reach[own];
@@ -886,8 +892,8 @@ const Civ3Parse = (() => {
 			// Resources a civ reaches from its own sources (GOOD +60 class: 1 luxury, 2 strategic), with its source count.
 			// The count is the game's own (Leader +5656, one byte per GOOD: available sources − 1; trade check exe 0x55EAE0),
 			// stored after the fixed LEAD part. The Leader load (GOG 0x5599A7..0x559B55) reads, in order: GOOD count × 96 bytes
-			// (Leader +5652), GOOD count bytes (+5656), then 5 arrays of LEAD +392 ints; the CULT record follows. Checked on 4
-			// saves: byte + 1 = connected source tiles − the resource's exports (192 of 195; details in CLAUDE.md). Without the bytes: the source tiles below.
+			// (Leader +5652), GOOD count bytes (+5656), then 5 arrays of LEAD +392 ints; the CULT record follows. Checked on the
+			// saves: byte + 1 = connected source tiles − the resource's exports (details in CLAUDE.md). Without the bytes: the source tiles below.
 			const G = rules.goods.length;
 			const tables = {}; // player -> { rows: Leader +5652, counts: Leader +5656 } or null
 			const tableOf = (p) => {
@@ -909,6 +915,82 @@ const Civ3Parse = (() => {
 			// available). An AI doesn't sell its last source, and the player keeps theirs; an unknown count isn't listed
 			const sellable = (from, to, type) => { const theirs = new Set (reached (to, type).map ((x) => x.k));
 				return reached (from, type).filter ((x) => ! theirs.has (x.k) && ! imports (to, x.k) && x.sources !== null && x.sources >= 2); };
+			// Trade routes, transcribed from the game. A resource deal needs a route between the two capitals (GOG 0x55E9B0) in
+			// the network of either civ (Trade_Net_have_trade_connection 0x57F0A0), contact and no trade embargo (LEAD +4124).
+			// A civ's network (Trade_Net_recompute_city_connections 0x57D980) joins every city on the map, whoever owns it:
+			// 1. by road: a chain of tiles with a road, none in territory of a civ it is at war with (0x5DA060; rivers don't count);
+			// 2. by air: both cities have an Airport-type building;
+			// 3. by sea: both have a Harbor-type building and a chain of water or city tiles joins them (0x57F360 with flags
+			//    0x1009): explored by the civ (TILE +84), no enemy territory, no enemy unit with attack or defence on the way,
+			//    Sea and Ocean tiles only with their tech (or the Great Lighthouse for Sea).
+			// By air and by sea the two cities' owners must be at peace with each other.
+			const tradeRoutes = () => {
+				if (! mapTiles || ! result.knownTechs) return null;
+				const { tile, terrain, isWater, first, count, around, W } = mapTiles, at = (o) => (o - first) / 212;
+				const cities = [];
+				for (const off of findAll (b, 'CITY', gameOff)) if (i32 (off + 4) === 136) {
+					const x = i16 (off + 12), y = i16 (off + 14), o = tile (x, y);
+					if (o < 0 || i16 (o + 30) !== i32 (off + 8)) continue;
+					const owner = u8 (off + 16), binf = off + CITY_FIXED + i32 (off + 552) * CTZN_SIZE, own = new Set ();
+					const n = i32 (binf + 8), bitm = binf + 12 + 12 * n;
+					if (readAscii (b, binf, 4) === 'BINF' && n >= 0 && n < 1024 && readAscii (b, bitm, 4) === 'BITM')
+						for (let k = 0; k < Math.min (256, n); k++) if ((b[bitm + 8 + (k >> 3)] >> (k & 7)) & 1) own.add (k);
+					const has = (f) => [...own].some ((k) => { const bd = rules.buildings[k]; return bd && bd[f] && ! (bd.obsoleteBy >= 0 && knows (owner, bd.obsoleteBy)); });
+					cities.push ({ id: i32 (off + 8), owner, k: at (o), harbor: has ('waterTrade'), airport: has ('airTrade'), seaWonder: has ('seaWonder') });
+				}
+				// The civ with a fighting unit on each tile (get_combat_occupier 0x56D340)
+				const unitAt = new Map ();
+				for (const u of findAll (b, 'UNIT', gameOff)) if (i32 (u + 4) === 472) {
+					const t = rules.units[i32 (u + 40)], o = t && (t.attack > 0 || t.defence > 0) ? tile (i32 (u + 12), i32 (u + 16)) : -1;
+					if (o >= 0) unitAt.set (at (o), i32 (u + 28));
+				}
+				const cols = W / 2;
+				const next = (k) => { const y = Math.floor (k / cols), x = 2 * (k % cols) + (y & 1); return around.map (([dx, dy]) => tile (x + dx, y + dy)).filter ((o) => o >= 0).map (at); };
+				// Numbers the connected areas of the tiles that pass
+				const areas = (pass) => { const of = new Int32Array (count).fill (-1); let n = 0;
+					for (let k0 = 0; k0 < count; k0++) { if (of[k0] >= 0 || ! pass (k0)) continue;
+						const stack = [k0]; of[k0] = n;
+						while (stack.length) for (const k of next (stack.pop ())) if (of[k] < 0 && pass (k)) { of[k] = n; stack.push (k); }
+						n++; }
+					return of; };
+				const isCity = new Set (cities.map ((c) => c.k)), nets = {};
+				const network = (N) => {
+					if (nets[N]) return nets[N];
+					const lo = leadOf[N], enemy = (p) => p >= 0 && p < 32 && b[lo + 3356 + p] !== 0, T = (k) => first + 212 * k;
+					const tech = (f) => rules.techs.some ((t, k) => t[f] && knows (N, k));
+					const sea = tech ('seaTrade') || cities.some ((c) => c.owner === N && c.seaWonder), ocean = tech ('oceanTrade');
+					const road = areas ((k) => (b[T (k) + 52] & 1) !== 0 && ! (b[T (k) + 9] > 0 && enemy (b[T (k) + 9])));
+					const base = (k) => { const o = T (k), t = terrain (o);
+						return ((i32 (o + 84) >>> N) & 1) === 1 && (isWater (o) || isCity.has (k)) && (t !== 12 || sea) && (t !== 13 || ocean); };
+					const open = areas ((k) => base (k) && ! (b[T (k) + 9] > 0 && enemy (b[T (k) + 9])) && ! (unitAt.has (k) && enemy (unitAt.get (k))));
+					const up = cities.map ((c, i) => i), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, by = { road: null, air: null, sea: null };
+					const join = (i, j) => { up[root (i)] = root (j); };
+					const peace = (i, j) => { const l = leadOf[cities[i].owner]; return ! (l && b[l + 3356 + cities[j].owner]); };
+					const snap = () => cities.map ((c, i) => root (i));
+					const firstIn = {}; cities.forEach ((c, i) => { const a = road[c.k]; if (a < 0) return; if (a in firstIn) join (i, firstIn[a]); else firstIn[a] = i; });
+					by.road = snap ();
+					cities.forEach ((c, i) => { if (c.airport) for (let j = i + 1; j < cities.length; j++) if (cities[j].airport && peace (i, j) && ((i32 (T (cities[j].k) + 84) >>> N) & 1)) join (i, j); });
+					by.air = snap ();
+					// The first city's own tile isn't tested for enemies, only the tiles the route enters
+					cities.forEach ((c, i) => { if (! c.harbor || ! base (c.k)) return;
+						const reach = new Set (next (c.k).map ((k) => open[k]).filter ((a) => a >= 0));
+						for (let j = i + 1; j < cities.length; j++) if (cities[j].harbor && peace (i, j) && reach.has (open[cities[j].k])) join (i, j); });
+					by.sea = snap ();
+					return (nets[N] = by);
+				};
+				const index = new Map (cities.map ((c, i) => [c.id, i]));
+				// The route between two civs: { ok, by: 'road' | 'air' | 'sea' } or { ok: false, why }
+				const route = (A, B) => {
+					const a = leadOf[A], z = leadOf[B], i = index.get (i32 (a + 24)), j = index.get (i32 (z + 24));
+					if (i === undefined || j === undefined) return { ok: false, why: 'no capital' };
+					if (i32 (a + 4124 + 4 * B) || i32 (z + 4124 + 4 * A)) return { ok: false, why: 'trade embargo' };
+					for (const by of ['road', 'air', 'sea']) for (const N of [A, B]) { const m = network (N)[by]; if (m[i] === m[j]) return { ok: true, by }; }
+					// Your side only: whether your capital's road network has a harbour city
+					const by = network (A).road;
+					return { ok: false, why: 'no route', harbor: cities.some ((c, n) => c.owner === A && c.harbor && by[n] === by[i]) };
+				};
+				return route;
+			};
 			// Net gold per turn of a player (GOG Leader_compute_income 0x55DD50): cities' gold with tax collectors + gold per
 			// turn received - paid (living players only) - building upkeep - unit support. Unit support (0x55D310): an AI
 			// player gets DIFF +92 more free units, and DIFF +96 per city. Left out: a per-city term (City +624 in memory) and
@@ -931,6 +1013,7 @@ const Civ3Parse = (() => {
 				const parts = { cities: cityGold[id] || 0, received: gIn, paid: gOut, upkeep: upkeep[id] || 0, units: support };
 				return { ...parts, net: parts.cities + gIn - gOut - parts.upkeep - support };
 			};
+			const routeTo = tradeRoutes ();
 			leads.forEach ((o, k) => {
 				const id = i32 (o + 8), race = i32 (o + 12);
 				if (id <= 0 || id === player || id >= 32 || race < 0 || ! rules.civs[race]) return;
@@ -958,6 +1041,8 @@ const Civ3Parse = (() => {
 					attitude: attitudeOf (id),
 					// Your war weariness points toward them (LEAD +3228; Leader +0xCB0 in memory)
 					warWeariness: i32 (mine + 3228 + 4 * id),
+					// { ok, by: 'road' | 'air' | 'sea' } or { ok: false, why }; null: not known
+					route: routeTo && ((remaining >>> id) & 1) ? routeTo (player, id) : null,
 					techsTheyGive: tradeTechs (id, player, mine), techsYouGive: tradeTechs (player, id, o),
 					luxBuy: sellable (id, player, 1), luxSell: sellable (player, id, 1),
 					resBuy: sellable (id, player, 2), resSell: sellable (player, id, 2),
@@ -968,6 +1053,15 @@ const Civ3Parse = (() => {
 					income: netGold (o), maxGpt: Math.max (0, netGold (o).net - cities - 1)
 				});
 			});
+			// Every resource deal in force must have a route
+			if (routeTo) {
+				let deals = 0, routed = 0;
+				const ids = Object.keys (leadOf).map (Number).filter ((q) => q > 0 && alive (q));
+				for (const q of ids) { const t = tableOf (q); if (! t) continue;
+					rules.goods.forEach ((g, n) => { for (const j of ids) { const e = t.rows + 96 * n + 3 * j;
+						if (j !== q && b[e] && b[e + 1]) { deals++; if (routeTo (q, j).ok) routed++; } } }); }
+				if (deals) diag.push (`Trade routes: ${routed} of ${deals} resource deals in force have a route by the game's rule`);
+			}
 			// Who holds each luxury and strategic resource, among you and the living civs you have met. Own sources: CITY +132
 			// (what the civ's cities reach), with the count available after exports. Imports: the Leader +5652 row (bytes 0
 			// and 1 at the seller's entry; seen on the saves, not confirmed in-game), so only where the bytes were read.

@@ -302,6 +302,7 @@ dialog#help::backdrop { background: rgba(0, 0, 0, .45); }
 .histbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 #histchartbox { position: relative; width: 100%; overflow: hidden; }
 #histchartbox svg { display: block; max-width: 100%; height: auto; }
+td.noroute { text-decoration: line-through; }
 .histnote { color: var(--muted); margin: 4px 0 8px; }
 #resbox table.diplo td.wrap { max-width: 42em; }
 #resgroup { margin-left: 10px; vertical-align: middle; text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -439,7 +440,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
-        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture against yours, war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse.</dd>
+        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture against yours, war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
         <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
@@ -567,6 +568,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <th title="Their total culture ÷ yours. 0.5× = half of yours; above 1×, they have more culture than you, which raises the culture-flip risk in your cities near them">Culture ratio</th>
       <th class="l">Status</th><th class="l" title="You have an embassy with them">Embassy</th>
       <th class="l" title="Your units may move through their territory">Right of passage</th>
+      <th class="l" title="Luxuries and strategic resources need a trade route between the two capitals: by road, by air (Airports) or by sea (Harbors). Techs and gold don't">Trade route</th>
       <th class="l" title="Civilizations allied with you against them">Your allies against them</th>
       <th class="l">Allied against you with</th>
       <th class="l" title="Techs they know that you can receive in the trade screen: you know the prerequisites and the tech's era isn't later than yours">Techs you can buy</th>
@@ -578,7 +580,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <th title="Gold in their treasury: the most they can pay at once">Treasury</th>
       <th title="The most gold per turn they agree to pay in a deal: their net gold per turn − their cities − 1. Point at a value for the parts">Most gold per turn</th>
     </tr></thead><tbody id="diplorows"></tbody></table></div>
-    <p class="histnote">Attitude: worked out with the game's own rule (the save doesn't store it); point at it for the reasons. Treaties count every turn; gifts fade within a few turns; war declarations, broken deals and razed cities stay for most of the game. Only civilizations you have met are listed.</p>
+    <p class="histnote"><s>Struck through</s>: no trade route, so the resource can't be traded now. Attitude: worked out with the game's own rule (the save doesn't store it); point at it for the reasons. Treaties count every turn; gifts fade within a few turns; war declarations, broken deals and razed cities stay for most of the game. Only civilizations you have met are listed.</p>
     <div id="resbox" hidden>
       <h3 class="wwhead">Who has each resource <span class="seg" role="group" aria-label="Group by" id="resgroup">
         <button type="button" data-group="resource">By resource</button><button type="button" data-group="civ">By civilization</button></span></h3>
@@ -2191,6 +2193,7 @@ function renderDiplomacy (res) {
       [! p.alive ? 'Destroyed' : (p.atWar ? 'At war' : 'Peace'), 'l ' + (! p.alive ? 'dim' : (p.atWar ? 'red' : ''))],
       [p.embassy ? 'Yes' : '', 'l'],
       [p.rightOfPassage ? 'Yes' : '', 'l'],
+      routeCell (p),
       [p.yourAllies.filter ((k) => byId[k]).map ((k) => byId[k]).join (', '), 'l wrap ' + (p.yourAllies.some ((k) => byId[k]) ? 'green' : ''), '',
        p.yourAllies.filter ((k) => byId[k]).length],
       // Only civilizations you have met are named; others aren't shown at all
@@ -2209,15 +2212,32 @@ function renderDiplomacy (res) {
   sortTable ($('diplotable'));
 }
 
+// The trade route: how the two capitals are linked, or why not
+function routeWhy (p) {
+  const r = p.route; if (! r || r.ok) return '';
+  if (r.why === 'trade embargo') return 'Trade embargo: no resources can be traded';
+  if (r.why === 'no capital') return 'No capital: no resources can be traded';
+  return 'No trade route: no resources can be traded. ' + (p.atWar ? 'War closes routes: check again after peace.'
+    : r.harbor ? 'No road links your capitals, and your Harbors don\'t reach them by sea (unexplored water, a missing sea tech, enemy waters or ships, or no Harbor on their side).'
+    : 'No road links your capitals, and no city on your capital\'s road network has a Harbor.');
+}
+function routeCell (p) {
+  if (! p.alive) return ['', 'l'];
+  if (! p.route) return ['?', 'l dim', 'The map or the known techs weren\'t read from this save'];
+  if (p.route.ok) return [{ road: 'Road', air: 'Air', sea: 'Sea' }[p.route.by], 'l green', { road: 'A road links your capitals', air: 'Airports link your capitals', sea: 'Harbors link your capitals' }[p.route.by]];
+  return [p.route.why === 'trade embargo' ? 'Embargo' : 'No', 'l ' + (p.atWar ? 'dim' : 'red'), routeWhy (p)];
+}
+
 // Trade columns: techs and luxuries each side can give, the gold they hold and can pay per turn. At war or destroyed: dimmed
 function tradeCells (p) {
   if (! p.alive) return [[''], [''], [''], [''], [''], [''], [''], ['']];
   const noTrade = p.atWar ? 'At war: no trade until peace' : '';
   const list = (xs, tone) => xs === null ? ['?', 'l dim', 'Known techs not read from this save']
     : [xs.join (', '), 'l wrap ' + (noTrade ? 'dim' : xs.length ? tone : ''), noTrade, xs.length];
-  // Resources: the available count in the hover text (sources after exports)
-  const goods = (xs, tone) => [xs.map ((x) => x.name).join (', '), 'l wrap ' + (noTrade ? 'dim' : xs.length ? tone : ''),
-    [...xs.map ((x) => `${x.name}: ${x.sources} available`), noTrade].filter (Boolean).join ('\n'), xs.length];
+  // Resources: the available count in the hover text (sources after exports); dimmed and struck through without a trade route
+  const noRoute = routeWhy (p);
+  const goods = (xs, tone) => [xs.map ((x) => x.name).join (', '), 'l wrap ' + (noTrade ? 'dim' : noRoute && xs.length ? 'dim noroute' : xs.length ? tone : ''),
+    [...xs.map ((x) => `${x.name}: ${x.sources} available`), noTrade, xs.length ? noRoute : ''].filter (Boolean).join ('\n'), xs.length];
   return [
     list (p.techsTheyGive, 'green'), goods (p.luxBuy, 'green'), goods (p.resBuy, 'green'),
     list (p.techsYouGive, ''), goods (p.luxSell, ''), goods (p.resSell, ''),
