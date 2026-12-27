@@ -438,7 +438,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
 
       <h3>Panels</h3>
       <dl>
-        <dt>Dashboard</dt><dd>The page you put together from widgets. <b>Add widget…</b> adds one; <b>Edit dashboard</b> shows the buttons to move (or drag), resize and remove them, and a line per Totals, Alerts or Diplomacy widget that unfolds its options. <b>Totals</b>: tick the metrics to show, then drag them (or use ◀ ▶) into order. <b>Research</b>: what each tech you can research costs by the game's own rule, and its turns at your science (or with your what-ifs). Click a widget's title to open its page. You can add several Alerts widgets, each with its own alerts; limits and severities come from <b>Alert settings…</b>.</dd>
+        <dt>Dashboard</dt><dd>The page you put together from widgets. <b>Add widget…</b> adds one; <b>Edit dashboard</b> shows the buttons to move (or drag), resize and remove them, and a line per Totals, Alerts or Diplomacy widget that unfolds its options. <b>Totals</b>: tick the metrics to show, then drag them (or use ◀ ▶) into order. <b>Research</b>: what each tech you can research costs by the game's own rule, and its turns at your science (or with your what-ifs). Click a widget's title to open its page. You can add several Totals and Alerts widgets, each with its own name and its own metrics or alerts; limits and severities come from <b>Alert settings…</b>.</dd>
         <dt>Summary cards</dt><dd>Your whole empire. Point at a line to see how it's worked out. With what-ifs (ticks, Try slider, Try government), changed figures show <i>now → then</i>.</dd>
         <dt>Forbidden Palace</dt><dd>The five best cities for a Forbidden Palace: coins and shields a turn it saves against none, by the game's corruption rule at your cities' current yields, under your government or the tried one. A built one is marked <i>(yours)</i>.</dd>
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
@@ -3995,10 +3995,10 @@ $('msreset').addEventListener ('click', () => {
 });
 
 // ---------- dashboard: widgets the player picks, kept in this browser ----------
-// A widget: { type, width: grid columns of 6 } plus, for alerts, { name, kinds: null = those on in Alert settings, sev, max }
-// and, for diplomacy, { cols: column names }
+// A widget: { type, width: grid columns of 6 } plus, for alerts, { name, kinds: null = those on in Alert settings, sev, max },
+// for totals, { name, metrics: keys } and, for diplomacy, { cols: column names }. many: it can be added more than once
 const WIDGETS = {
-  totals: { name: 'Totals', page: 'summary', width: 6 },
+  totals: { name: 'Totals', page: 'summary', width: 6, many: true },
   diplomacy: { name: 'Diplomacy', page: 'diplomacy', width: 6 },
   warweariness: { name: 'War weariness', page: 'diplomacy', width: 4 },
   alerts: { name: 'Alerts', page: 'alerts', width: 6, many: true },
@@ -4020,7 +4020,7 @@ const DIPLO_WIDGET_COLS = ['Attitude', 'Status', 'Culture ratio', 'Techs you can
 // The Totals widget: the metrics' headings, and those it starts with
 const METRIC_GROUPS = ['Science and culture', 'Economy', 'Production', 'Food', 'Cities and units', 'Per citizen'];
 const DEFAULT_METRICS = ['science', 'culture', 'units'];
-const newWidget = (type) => ({ type, width: WIDGETS[type].width, ...(type === 'alerts' ? { name: '', kinds: null, sev: '', max: 10 } : type === 'diplomacy' ? { cols: [...DIPLO_WIDGET_COLS] } : type === 'totals' ? { metrics: [...DEFAULT_METRICS] } : {}) });
+const newWidget = (type) => ({ type, width: WIDGETS[type].width, ...(type === 'alerts' ? { name: '', kinds: null, sev: '', max: 10 } : type === 'diplomacy' ? { cols: [...DIPLO_WIDGET_COLS] } : type === 'totals' ? { name: '', metrics: [...DEFAULT_METRICS] } : {}) });
 const defaultWidgets = () => ['totals', 'economy', 'warweariness', 'alerts', 'diplomacy'].map (newWidget);
 state.dash = (() => {
   try {
@@ -4106,6 +4106,8 @@ function widgetOptions (w, changed) {
   if (w.type === 'diplomacy')
     return el ('div', { className: 'checks' },
       [...$('diplotable').tHead.rows[0].cells].slice (1).map ((th) => th.textContent.trim ()).map ((n) => check (n, w.cols.includes (n), (on) => { w.cols = toggle (w.cols, n, on); })));
+  const name = el ('input', { type: 'text', maxLength: 40, value: w.name || '', placeholder: WIDGETS[w.type].name });
+  name.addEventListener ('input', () => { w.name = name.value.trim (); changed (); });
   if (w.type === 'totals') {
     const box = el ('div');
     const draw = (focus) => {
@@ -4133,11 +4135,9 @@ function widgetOptions (w, changed) {
       if (focus) { const c = [...box.querySelectorAll ('.mchip')].find ((x) => x.dataset.key === focus[0]), b = c && c.querySelectorAll ('button'); if (b) (b[focus[1]].disabled ? b[1 - focus[1]] : b[focus[1]]).focus (); }
     };
     draw ();
-    return box;
+    return el ('div', {}, [el ('div', { className: 'histbar' }, [el ('label', {}, ['Name ', name])]), box]);
   }
   if (w.type !== 'alerts') return null;
-  const name = el ('input', { type: 'text', maxLength: 40, value: w.name, placeholder: 'Alerts' });
-  name.addEventListener ('input', () => { w.name = name.value.trim (); changed (); });
   const sev = el ('select', { ariaLabel: 'Severity' }, [['', 'Red and yellow'], ['red', 'Red only'], ['yellow', 'Yellow only']].map (([v, t]) => el ('option', { value: v, textContent: t, selected: v === w.sev })));
   sev.addEventListener ('change', () => { w.sev = sev.value; changed (); });
   const max = el ('input', { type: 'number', className: 'num', min: 1, max: 200, value: w.max });
@@ -4158,7 +4158,7 @@ function widgetOptions (w, changed) {
 
 function fillWidget (w, body, title) {
   const el = dashEl, res = state.result, note = (t) => body.appendChild (el ('p', { className: 'panelnote', textContent: t }));
-  title.textContent = w.type === 'alerts' && w.name || WIDGETS[w.type].name;
+  title.textContent = w.name || WIDGETS[w.type].name;
   body.textContent = '';
   if (w.type === 'totals') {
     const list = metricsIn (w);
