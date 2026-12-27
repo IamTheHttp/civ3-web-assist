@@ -430,6 +430,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>▾ Filter</dt><dd>On each column, as in a spreadsheet: sort, a condition (greater than, between, contains…) or tick the values to keep. A blue ▾ marks a filtered column. Filters and sorting use the real numbers, so a what-if tick never hides or moves a city; each view keeps its own filters.</dd>
         <dt>Building columns</dt><dd>One column per building of your game's rules that reduces corruption or adds science, gold, luxury or shields, with a short name such as <b>CH</b> (Courthouse) or <b>Lib</b> (Library). Ticked: the city has it. Tick a box to try a building (a city counts only its best power plant). In <b>Columns…</b>, a group (Science, Production…) takes every such building. Changed numbers show <i>now → then</i>; an amber outline marks a tick that isn't real. A blue outline and tag (such as <b>4t</b>) mark the building the city builds now, with the turns left. Buildings made obsolete by a tech you know aren't shown.</dd>
         <dt>The gain next to a tick</dt><dd>What one building would gain the city per turn, after upkeep. The colour is the gain in gold a turn, by the worth of a shield, food, gold, science and luxury set in Settings (default a shield or food = 4 gold): <span class="green">green</span> above 10, <span class="amber">amber</span> 5–10, grey 0–5, <span class="red">red</span> a loss. Point at a cell for the cost and the turns to pay it back. The columns sort largest gain first. A building that needs a tech you don't know shows the tech instead (Settings can show it anyway). Set the limits, the worths and icons or words in Settings.</dd>
+        <dt>To specialist</dt><dd>Workers that make more as a specialist. What a tile brings in shrinks through corruption, waste, your slider and rounding; a specialist's output skips all of these. Example: <code>1 Scientist: +3 sci</code>. Point at it to see which tiles to free and what each one really brings. Net food never goes below 0; food counts nothing where the size limit wastes it, else its worth in Settings. In the city screen, click the tile, then click the new specialist until it is the right type.</dd>
         <dt>Tier</dt><dd>Pick a tier to fix it for that city; <i>(auto)</i> follows corruption.</dd>
         <dt>Attention</dt><dd><span class="amber">Amber</span>: missing. <span class="green">Green</span>: being built now.</dd>
         <dt>Colours</dt><dd><span class="red">Red</span>: serious (half or more lost, disorder). <span class="amber">Amber</span>: watch it. <b>~</b>: the corruption model doesn't match the game in that city.</dd>
@@ -445,7 +446,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
         <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture (total, per turn, and against yours), war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
-        <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, food wasted at the size limit (more than you set, also while you wait for the tech), entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set; a Courthouse also when it cuts the city's corruption by the percentage you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
+        <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, food wasted at the size limit (more than you set, also while you wait for the tech), entertainers, unimproved worked tiles, workers better off as specialists, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set; a Courthouse also when it cuts the city's corruption by the percentage you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
 
@@ -851,7 +852,7 @@ const Civ3Parse = (() => {
 		const i32 = (o) => dv.getInt32 (o, true);
 		const sec = (name) => readBiqSection (b, name, from, to, diag);
 		const bldg = sec ('BLDG'), tech = sec ('TECH'), terr = sec ('TERR'), good = sec ('GOOD'), prto = sec ('PRTO'), rule = sec ('RULE'), govt = sec ('GOVT'), diff = sec ('DIFF'),
-		      wsiz = sec ('WSIZ'), race = sec ('RACE');
+		      wsiz = sec ('WSIZ'), race = sec ('RACE'), ctzn = sec ('CTZN');
 		if (! bldg || ! govt || ! diff || ! wsiz) return null;
 		const game = sec ('GAME');
 		const r = {
@@ -887,6 +888,10 @@ const Civ3Parse = (() => {
 			// Resources (OpenCiv3 Good.cs): prerequisite tech and the yield they add
 			// +60 class: 0 bonus, 1 luxury, 2 strategic
 			goods: good ? good.map ((e) => ({ name: readAscii (b, e + 4, 24), type: i32 (e + 60), prereq: i32 (e + 76), food: i32 (e + 80), shields: i32 (e + 84), commerce: i32 (e + 88) })) : [],
+			// Citizen types: 0 the laborer, the others specialists. +104 required tech (-1: none), what one makes a turn (+108
+			// luxury, +112 science, +116 gold; +120 less corruption and waste, +124 shields for buildings)
+			citizens: ctzn ? ctzn.map ((e) => ({ name: readAscii (b, e + 8, 32), plural: readAscii (b, e + 72, 32), prereq: i32 (e + 104),
+				luxury: i32 (e + 108), science: i32 (e + 112), gold: i32 (e + 116), police: i32 (e + 120), shields: i32 (e + 124) })) : [],
 			// TECH +72 era, +88..+100 prerequisites (-1: none), +104 flags (0x80000: cannot be traded; 0x40000: doubles the
 			// work rate of workers, C3X ATF_Doubles_Work_Rate_Of_Workers; default rules: Replaceable Parts)
 			techs: tech ? tech.map ((e) => ({ name: readAscii (b, e + 4, 32), cost: i32 (e + 68), era: i32 (e + 72),
@@ -996,7 +1001,8 @@ const Civ3Parse = (() => {
 		unhappy = Math.min (size, Math.max (0, unhappy - police * tdiv (size, 4) - suffrage));
 		return { unhappy, bonus: Math.min (size, bonus) };
 	}
-	function corruptedYield (m, city, ni, Y, isWaste) {
+	// police: what police-type specialists take off (the city's own unless given)
+	function corruptedYield (m, city, ni, Y, isWaste, police = city.police || 0) {
 		const none = { lost: 0, D: 0, rankNum: 0, nopt: 1, NiTotal: ni, capLost: 0 };
 		if (Y <= 0) return none;
 		if (m.govLevel === 4 || (isWaste && city.disorder)) return { ...none, lost: Y, capLost: Y }; // Anarchy; disorder wastes all shields
@@ -1013,7 +1019,7 @@ const Civ3Parse = (() => {
 		const Rp = R >= nopt ? 2 * R - nopt : R;
 		const rankNum = tdiv (Rp * Y + 1, 2);
 		const v = tdiv (m.maxD * rankNum + D * Y * nopt + tdiv (m.maxD * nopt, 2), m.maxD * nopt); // rank + distance, rounded
-		const scaled = tdiv (v * m.corruptionPct, 100);
+		const scaled = tdiv (v * m.corruptionPct, 100) - police;
 		const capLost = tdiv (Math.max (0, 9 - Ni) * Y, 10);     // at most 90%, -10% per Courthouse etc., rounded down
 		return { lost: Math.max (0, Math.min (scaled, capLost)), D, rankNum, nopt, NiTotal: Ni, capLost };
 	}
@@ -1416,6 +1422,7 @@ const Civ3Parse = (() => {
 				let match = 0, checked = 0;
 				for (const c of result.cities) {
 					const ni = c.reducers.length;
+					c.police = Object.entries (c.specialistTypes).reduce ((a, [t, n]) => a + n * ((rules.citizens[t] || {}).police || 0), 0);
 					checked++;
 					if (corruptedYield (m, c, ni, c.commerce, false).lost === c.corruption && corruptedYield (m, c, ni, c.shields, true).lost === c.waste) match++;
 					else c.modelOff = true;
@@ -1423,7 +1430,7 @@ const Civ3Parse = (() => {
 				result.model = { m, reducing, match, checked, fpSites,
 				                 lostFor: (c, ni, forWaste) => corruptedYield (m, c, ni, forWaste ? c.shields : c.commerce, forWaste).lost,
 				                 // Coins or shields lost from yield Y under government g (an index into the rules' governments)
-				                 lostAt: (c, ni, forWaste, Y, g) => corruptedYield (mAt (g), c, ni, Y, forWaste).lost,
+				                 lostAt: (c, ni, forWaste, Y, g, police) => corruptedYield (mAt (g), c, ni, Y, forWaste, police).lost,
 				                 partsFor: (c, ni, forWaste) => corruptionParts (m, c, ni, forWaste, forWaste ? c.shields : c.commerce) };
 				diag.push (`Corruption model (the game's own rule): ${gov.name} (${['minimal', 'nuisance', 'problematic', 'rampant', 'catastrophic', 'communal'][gov.corruption] || '?'}), ` +
 				           `${diffRow.name}, ${civ ? civ.noun : '?'}${m.commercial ? ' (Commercial)' : ''}, optimal cities ${m.ocn} -> ${m.nopt} for you, ` +
@@ -1444,6 +1451,10 @@ const Civ3Parse = (() => {
 			const W = world.width, H = world.height, count = W * H / 2;
 			if (first !== undefined && first + 212 * count <= b.length) {
 				const tile = (x, y) => { x = ((x % W) + W) % W; if (world.wrapY) y = ((y % H) + H) % H; return y < 0 || y >= H ? -1 : first + 212 * (y * (W / 2) + (x >> 1)); };
+				// A tile's offset from a city, the short way round the map
+				const fromCity = (c, o) => { const k = (o - first) / 212, y = Math.floor (k / (W / 2)), x = 2 * (k % (W / 2)) + (y & 1);
+					const near = (d, n, wrap) => wrap && Math.abs (d) > n / 2 ? d - Math.sign (d) * n : d;
+					return { dx: near (x - c.x, W, true), dy: near (y - c.y, H, world.wrapY) }; };
 				const terrain = (o) => b[o + 57] & 15, isWater = (o) => water.has (terrain (o)), bodyOf = (o) => i16 (o + 34);
 				const matched = result.cities.filter ((c) => { const o = tile (c.x, c.y); return o >= 0 && i16 (o + 30) === c.id; }).length;
 				if (matched === result.cities.length) {
@@ -1548,6 +1559,8 @@ const Civ3Parse = (() => {
 						for (const c of result.cities) {
 							const tiles = worked[c.id] || [];
 							c.tileYields = rules.governments.map ((g) => tiles.reduce ((a, o) => { const y = yieldOf (c, o, g); return { food: a.food + y.food, shields: a.shields + y.shields, commerce: a.commerce + y.commerce }; }, { food: 0, shields: 0, commerce: 0 }));
+							// Each worked tile but the city's own (no citizen works that): where it is and its yields per government
+							c.workedTiles = tiles.filter ((o) => i16 (o + 30) !== c.id).map ((o) => ({ ...fromCity (c, o), terrain: rules.terrains[b[o + 57] >> 4] || '?', yields: rules.governments.map ((g) => yieldOf (c, o, g)) }));
 							const now = c.tileYields[government];
 							c.tilesOk = !! now && now.food === c.foodTiles && now.shields === c.shields && now.commerce === c.tileCommerce;
 							// Worked land tiles with neither irrigation nor a mine (TILE +52 bits 3 and 2) where the terrain gains from
@@ -2166,6 +2179,8 @@ const BASE_COLUMNS = [
   { key: 'gold', sec: 'output', label: 'Gold', title: 'Gold after Marketplace etc.', val: (c) => wi (c).gold, show: (c) => arrow (c.gold, wi (c).gold), cls: (c) => wiCls (c, 'gold', true), total: true },
   { key: 'luxury', sec: 'output', label: 'Lux', title: 'Luxury after Marketplace etc.', val: (c) => wi (c).luxury, show: (c) => arrow (c.luxury, wi (c).luxury), cls: (c) => wiCls (c, 'luxury', true), total: true },
   { key: 'science', sec: 'output', label: 'Sci', title: 'Science after Library etc.', val: (c) => wi (c).science, show: (c) => arrow (c.science, wi (c).science), cls: (c) => wiCls (c, 'science', true), total: true },
+  { ...effectColumn (null, { key: 'toSpecialist', sec: 'output', label: 'To specialist', l: true,
+    title: 'Workers that make more as specialists: a tile loses to corruption, waste and rounding, a specialist doesn\'t. Shows how many to move and what changes a turn; point at it for the tiles. Colour: the gain in gold a turn (worths and limits in Settings)' }, specialistsFor) },
   { key: 'upkeep', sec: 'other', label: 'Upkeep', val: (c) => wi (c).upkeep, show: (c) => arrow (c.upkeep, wi (c).upkeep), cls: (c) => wiCls (c, 'upkeep'), total: true, title: 'Building maintenance per turn' },
   { key: 'cultureTotal', sec: 'other', label: 'Culture', val: (c) => (c.cultureBy || [])[c.owner] || 0, total: true,
     title: 'Culture the city has gathered for you (CITY +224 + 4 × your player number; grows by the culture per turn)' },
@@ -2198,6 +2213,7 @@ const DEFAULT_VIEWS = [
   { name: 'Build next', columns: ['name', 'size', 'attention', 'corruptionPct', 'build'] },
   { name: 'Net production', columns: ['name', 'foodRaw', 'foodNet', 'shields', 'wastePct', 'netShields', 'commerce', 'corruptionPct', 'netCommerce', 'gold', 'science'] },
   { name: 'Culture', columns: ['name', 'cultureTotal', 'culture', 'flip'] },
+  { name: 'Specialists', columns: ['name', 'size', 'spec', 'foodNet', 'corruptionPct', 'wastePct', 'toSpecialist'] },
   { name: 'All columns', columns: null },
 ];
 function loadViews () {
@@ -2316,7 +2332,8 @@ function syncSlider () {
 
 // Values for the city with the given ticks (or its current ticks) and slider (null: the save's), anchored to the
 // game's own numbers: only the changes come from the corruption model and the commerce replay.
-function evaluate (c, ticks, rates, gov = null) {
+// moved: tiles taken out of work, as yields to subtract { food, shields, commerce } plus the police value gained
+function evaluate (c, ticks, rates, gov = null, moved = null) {
   const res = state.result, m = res.model, econ = res.econ, rules = res.rules;
   const now = { corruption: c.corruption, waste: c.waste, corruptionPct: c.corruptionPct, wastePct: c.wastePct,
                 gold: c.gold, science: c.science, luxury: c.luxury, upkeep: c.upkeep, value: 0, changed: false,
@@ -2335,7 +2352,7 @@ function evaluate (c, ticks, rates, gov = null) {
     if (w) { set.add (id); upkeep += up; } else { set.delete (id); upkeep -= up; }
   }
   if (gov !== null && ! c.tileYields) gov = null;
-  if (! changed && ! rates && gov === null) return now;
+  if (! changed && ! rates && gov === null && ! moved) return now;
   const out = { ...now, upkeep, changed: true, set };
 
   // Another government: the tiles' yields change (trade bonus, tile penalty); anchored to the game's own figures
@@ -2347,15 +2364,19 @@ function evaluate (c, ticks, rates, gov = null) {
     out.grow = growOf (c, out.foodNet);
     if (! rules.governments[gov].maintenance) out.upkeep = 0;
   }
-  // Corruption and waste: Courthouse / Police Station, and the government's corruption level
+  if (moved) {
+    out.commerce = Math.max (0, out.commerce - moved.commerce); out.shields = Math.max (0, out.shields - moved.shields);
+    out.foodNet -= moved.food; out.grow = growOf (c, out.foodNet);
+  }
+  // Corruption and waste: Courthouse / Police Station, the government's corruption level, and moved citizens
   if (m) {
     const niNow = c.reducers.length, niNew = c.isCapital ? niNow : m.reducing.filter ((k) => set.has (k)).length;
     out.ni = niNew;
-    if (niNow !== niNew || gov !== null) {
+    if (niNow !== niNew || gov !== null || moved) {
       // Anchored to the game's own figures: only the change comes from the model
-      const g = gov === null ? res.government : gov;
-      out.corruption = Math.max (0, Math.min (out.commerce, c.corruption + m.lostAt (c, niNew, false, out.commerce, g) - m.lostAt (c, niNow, false, c.commerce, res.government)));
-      out.waste = Math.max (0, Math.min (out.shields, c.waste + m.lostAt (c, niNew, true, out.shields, g) - m.lostAt (c, niNow, true, c.shields, res.government)));
+      const g = gov === null ? res.government : gov, police = (c.police || 0) + (moved ? moved.police : 0);
+      out.corruption = Math.max (0, Math.min (out.commerce, c.corruption + m.lostAt (c, niNew, false, out.commerce, g, police) - m.lostAt (c, niNow, false, c.commerce, res.government)));
+      out.waste = Math.max (0, Math.min (out.shields, c.waste + m.lostAt (c, niNew, true, out.shields, g, police) - m.lostAt (c, niNow, true, c.shields, res.government)));
       out.corruptionPct = out.commerce > 0 ? Math.round (100 * out.corruption / out.commerce) : 0;
       out.wastePct = out.shields > 0 ? Math.round (100 * out.waste / out.shields) : 0;
     }
@@ -2492,9 +2513,87 @@ function gainClass (e) {
   return e.value > g.good ? 'green' : e.value >= g.ok ? 'amber' : e.value >= 0 ? 'dim' : 'red';
 }
 // An Effect column: sorts by the gain (largest first), coloured by it
-function effectColumn (key, extra) {
-  return { ...extra, val: (c) => effectOf (c, key).sort ?? effectOf (c, key).value, show: (c) => effectOf (c, key).text,
-           cls: (c) => gainClass (effectOf (c, key)), render: (c, td) => renderEffect (td, effectOf (c, key)), tip: (c) => effectOf (c, key).lines ? '' : effectOf (c, key).tip || '', firstDir: -1 };
+function effectColumn (key, extra, of = (c) => effectOf (c, key)) {
+  return { ...extra, val: (c) => of (c).sort ?? of (c).value, show: (c) => of (c).text,
+           cls: (c) => gainClass (of (c)), render: (c, td) => renderEffect (td, of (c)), tip: (c) => of (c).lines ? '' : of (c).tip || '', firstDir: -1 };
+}
+
+// Workers better off as specialists. A tile's yields go through corruption, waste, the slider and the buildings' bonuses,
+// each rounded; a specialist's output skips them all (GOG 0x4B0A17: added last). So each step tries every worked tile with
+// every specialist type on the whole city; the answer is the plan that adds up to the most. Worths are
+// those in Settings; food counts nothing where it is wasted at the size limit. Never below 0 net food.
+const specialistCache = new WeakMap ();
+function specialistsFor (c) {
+  const res = state.result, rates = triedRates (), gov = triedGov (), V = state.attention.values;
+  const key = JSON.stringify ([rates, gov, V]), had = specialistCache.get (c);
+  if (had && had.key === key) return had.value;
+  const value = findSpecialists (c, res, rates, gov, V);
+  specialistCache.set (c, { key, value });
+  return value;
+}
+function findSpecialists (c, res, rates, gov, V) {
+  const none = (text, tip) => ({ value: text ? -1e7 : -1e6, text: text || '', tip, steps: [] });
+  if (! res || ! res.rules || ! res.model || ! res.econ || ! c.workedTiles) return none ('?', 'Needs the rules and the map from the save');
+  if (c.disorder) return none ('disorder', 'In disorder: settle the city first');
+  const g = gov === null ? res.government : gov, real = {};
+  for (const k of tickKeysFor (c)) real[k] = hasNow (c, k);
+  // Entertainers are left out (they are for order); engineers' shields only go into buildings
+  const types = res.rules.citizens.filter ((t, k) => k && (t.prereq < 0 || res.knownTechs && res.knownTechs.has (t.prereq)) &&
+    (t.science || t.gold || t.police || (t.shields && c.buildType === 1)));
+  const foodWorth = c.growthBlocked ? 0 : V.food;
+  const at = (moved, made) => {
+    const e = evaluate (c, real, rates, gov, moved);
+    const y = { science: e.science + made.science, gold: e.gold + made.gold, luxury: e.luxury + made.luxury, shields: e.production + made.shields, food: e.foodNet };
+    return { ...y, e, worth: y.science * V.science + y.gold * V.gold + y.luxury * V.luxury + y.shields * V.shield + y.food * foodWorth };
+  };
+  const zero = { food: 0, shields: 0, commerce: 0, police: 0 }, start = at (null, { science: 0, gold: 0, luxury: 0, shields: 0 });
+  // Keeps the best few plans at every step: rounding can make the best first tile a bad start
+  const KEEP = 6;
+  let plans = [{ moved: zero, made: { science: 0, gold: 0, luxury: 0, shields: 0 }, left: c.workedTiles, r: start, steps: [] }], top = plans[0];
+  while (plans.length) {
+    const next = new Map ();
+    for (const p of plans) {
+      const seen = new Set ();
+      for (const t of p.left) {
+        const y = t.yields[g], id = `${y.food},${y.shields},${y.commerce}`;
+        if (seen.has (id) || p.r.food - y.food < 0) continue; seen.add (id);
+        for (const type of types) {
+          const moved = { food: p.moved.food + y.food, shields: p.moved.shields + y.shields, commerce: p.moved.commerce + y.commerce, police: p.moved.police + type.police };
+          const made = { science: p.made.science + type.science, gold: p.made.gold + type.gold, luxury: p.made.luxury + type.luxury, shields: p.made.shields + type.shields };
+          const k = [...Object.values (moved), ...Object.values (made)].join (); if (next.has (k)) continue;
+          const r = at (moved, made);
+          next.set (k, { moved, made, r, left: p.left.filter ((x) => x !== t), steps: [...p.steps, { tile: t, y, type, before: p.r, after: r }] });
+        }
+      }
+    }
+    plans = [...next.values ()].sort ((a, b) => b.r.worth - a.r.worth || b.r.food - a.r.food).slice (0, KEEP);
+    if (plans.length && plans[0].r.worth > top.r.worth + 1e-9) top = plans[0];
+  }
+  const steps = top.steps, n = steps.length;
+  if (! n) return none ('', 'Every worker makes more on the land than as a specialist');
+  const end = steps[n - 1].after, gain = end.worth - start.worth, num = (v) => +v.toFixed (2), sign = (v) => (v > 0 ? '+' : '−') + Math.abs (v);
+  const diff = [['science', 'Science', 'sci', 'science'], ['gold', 'Gold', 'gold', 'gold'], ['luxury', 'Luxury', 'lux', 'luxury'], ['shields', 'Shields', 'shd', 'shield'], ['food', 'Food', 'food', 'food']]
+    .map (([k, name, word, icon]) => ({ name, word, icon, v: end[k] - start[k] })).filter ((x) => x.v);
+  const count = {}; for (const s of steps) count[s.type.name] = (count[s.type.name] || 0) + 1;
+  const who = Object.entries (count).map (([name, k]) => `${k} ${k > 1 ? (steps.find ((s) => s.type.name === name).type.plural || name) : name}`).join (' + ');
+  const yields = (y) => [`${y.food} food`, `${y.shields} shield${y.shields === 1 ? '' : 's'}`, `${y.commerce} commerce`].join (', ');
+  // What a tile really brings in: the city with it, less the city without it (the specialist's own output left out)
+  const notes = [`${who}:`, ...steps.map ((s) => {
+    const kept = [['food', 'food', 0], ['shields', 'shields', s.type.shields], ['science', 'science', s.type.science], ['gold', 'gold', s.type.gold], ['luxury', 'luxury', s.type.luxury]]
+      .map (([k, word, own]) => [s.before[k] - s.after[k] + own, word]).filter ((x) => x[0]).map (([v, w]) => `${v < 0 ? '−' : ''}${Math.abs (v)} ${v === 1 && w === 'shields' ? 'shield' : w}`).join (', ') || 'nothing';
+    return `${s.tile.terrain} ${tilePlace (s.tile)} (${yields (s.y)}) really brings ${kept} → ${s.type.name}`; })];
+  const foot = [`Total ${sign (num (gain))} gold a turn (worth: shield ${num (V.shield)}, food ${c.growthBlocked ? '0, wasted at the size limit' : num (V.food)}, gold ${num (V.gold)}, science ${num (V.science)}, luxury ${num (V.luxury)})`];
+  if (String (start.e.grow) !== String (end.e.grow) && ! c.growthBlocked) foot.push (end.e.grow === null ? 'The city stops growing' : `Grows in ${start.e.grow} → ${end.e.grow} turns`);
+  if (c.modelOff || c.tilesOk === false) foot.push ('~ The game\'s rules don\'t reproduce this city exactly: check it on the city screen');
+  const text = diff.map ((x) => `${sign (x.v)} ${x.word}`).join (', ');
+  return { value: gain, text: `${who}: ${text}`, who, n, steps, gain, change: text, lines: diff.map ((x) => [x.icon, x.name, x.v]), notes, foot,
+           parts: null, tip: [`${who}: ${text}`, ...notes.slice (1), ...foot].join ('\n') };
+}
+// Where a tile is from its city: one or two steps, as N or E+SE
+function tilePlace (t) {
+  const step = (u, v) => ({ '0,1': 'NE', '1,1': 'E', '1,0': 'SE', '1,-1': 'S', '0,-1': 'SW', '-1,-1': 'W', '-1,0': 'NW', '-1,1': 'N' })[`${u},${v}`];
+  const u = (t.dx + t.dy) / 2, v = (t.dx - t.dy) / 2, su = Math.sign (u), sv = Math.sign (v), a = step (su, sv), b = step (u - su, v - sv);
+  return ! b ? a : a === b ? `2 ${a}` : `${a}+${b}`;
 }
 
 // The Effect hover box: shows at once, one line per resource change, then the total and the payback
@@ -3393,6 +3492,8 @@ const ALERT_KINDS = [
   { key: 'limit', name: 'Size limit ahead', group: 'Food and growth', sev: 'yellow' },
   { key: 'stagnant', name: 'Not growing', group: 'Food and growth', sev: 'yellow' },
   { key: 'unimproved', name: 'Unimproved tiles', group: 'Tiles', sev: 'yellow' },
+  { key: 'tospecialist', name: 'Better as specialist', group: 'Tiles', sev: 'yellow',
+    limits: [['spGain', 'gain ≥', 'Gain a turn in gold, by the worths in Settings']] },
   { key: 'courthouse', name: 'Courthouse beneficial', group: 'Buildings', sev: 'yellow', building: 'Courthouse',
     limits: [['chGold', 'commerce ≥', 'Gold + science + luxury a turn, after its upkeep. 0: off'], ['chShields', 'or shields ≥', 'Shields a turn. 0: off'],
       ['chCut', 'or corruption cut % ≥', 'Share of the city\'s lost commerce that it saves: 6 lost → 3 lost is 50%. 0: off']] },
@@ -3406,7 +3507,7 @@ const ALERT_KINDS = [
     limits: [['treasury', 'gold ≥', 'Gold in its treasury'], ['gpt', 'or gold a turn ≥', 'Gold a turn it agrees to pay']] },
 ];
 function loadAlertPrefs () {
-  const d = { hidden: [], sev: {}, treasury: 100, gpt: 10, foodWaste: 1, chGold: 3, chShields: 3, chCut: 30, mkGold: 3, bkGold: 3, snooze: 5, layout: 'table' };
+  const d = { hidden: [], sev: {}, treasury: 100, gpt: 10, foodWaste: 1, chGold: 3, chShields: 3, chCut: 30, spGain: 2, mkGold: 3, bkGold: 3, snooze: 5, layout: 'table' };
   try { return Object.assign (d, JSON.parse (localStorage.getItem ('civ3viewer.alerts') || '{}')); } catch (e) { return d; }
 }
 function saveAlertPrefs (p) { try { localStorage.setItem ('civ3viewer.alerts', JSON.stringify (p)); } catch (e) { /* ignore */ } }
@@ -3475,6 +3576,10 @@ function collectAlerts (res, prefs) {
       if (reaches (e.commerce, cl) || reaches (e.shields, sl) || reaches (cut, pl100))
         add (k.key, c, courthouse ? `${was !== then ? `corruption ${was} → ${then} (−${Math.floor (cut)}%), ` : ''}${e.text}` : '', e.tip);
     }
+  }
+  for (const c of cs) {
+    const s = specialistsFor (c);
+    if (s.gain && s.gain >= prefs.spGain) add ('tospecialist', c, `${s.who}: ${s.change}`, s.tip);
   }
   // Techs on the trade screen (the Diplomacy page's rule), with civilizations you aren't at war with
   for (const p of (res.players || []).filter ((p) => p.alive && ! p.atWar)) {

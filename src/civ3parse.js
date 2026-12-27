@@ -50,7 +50,7 @@ const Civ3Parse = (() => {
 		const i32 = (o) => dv.getInt32 (o, true);
 		const sec = (name) => readBiqSection (b, name, from, to, diag);
 		const bldg = sec ('BLDG'), tech = sec ('TECH'), terr = sec ('TERR'), good = sec ('GOOD'), prto = sec ('PRTO'), rule = sec ('RULE'), govt = sec ('GOVT'), diff = sec ('DIFF'),
-		      wsiz = sec ('WSIZ'), race = sec ('RACE');
+		      wsiz = sec ('WSIZ'), race = sec ('RACE'), ctzn = sec ('CTZN');
 		if (! bldg || ! govt || ! diff || ! wsiz) return null;
 		const game = sec ('GAME');
 		const r = {
@@ -86,6 +86,10 @@ const Civ3Parse = (() => {
 			// Resources (OpenCiv3 Good.cs): prerequisite tech and the yield they add
 			// +60 class: 0 bonus, 1 luxury, 2 strategic
 			goods: good ? good.map ((e) => ({ name: readAscii (b, e + 4, 24), type: i32 (e + 60), prereq: i32 (e + 76), food: i32 (e + 80), shields: i32 (e + 84), commerce: i32 (e + 88) })) : [],
+			// Citizen types: 0 the laborer, the others specialists. +104 required tech (-1: none), what one makes a turn (+108
+			// luxury, +112 science, +116 gold; +120 less corruption and waste, +124 shields for buildings)
+			citizens: ctzn ? ctzn.map ((e) => ({ name: readAscii (b, e + 8, 32), plural: readAscii (b, e + 72, 32), prereq: i32 (e + 104),
+				luxury: i32 (e + 108), science: i32 (e + 112), gold: i32 (e + 116), police: i32 (e + 120), shields: i32 (e + 124) })) : [],
 			// TECH +72 era, +88..+100 prerequisites (-1: none), +104 flags (0x80000: cannot be traded; 0x40000: doubles the
 			// work rate of workers, C3X ATF_Doubles_Work_Rate_Of_Workers; default rules: Replaceable Parts)
 			techs: tech ? tech.map ((e) => ({ name: readAscii (b, e + 4, 32), cost: i32 (e + 68), era: i32 (e + 72),
@@ -195,7 +199,8 @@ const Civ3Parse = (() => {
 		unhappy = Math.min (size, Math.max (0, unhappy - police * tdiv (size, 4) - suffrage));
 		return { unhappy, bonus: Math.min (size, bonus) };
 	}
-	function corruptedYield (m, city, ni, Y, isWaste) {
+	// police: what police-type specialists take off (the city's own unless given)
+	function corruptedYield (m, city, ni, Y, isWaste, police = city.police || 0) {
 		const none = { lost: 0, D: 0, rankNum: 0, nopt: 1, NiTotal: ni, capLost: 0 };
 		if (Y <= 0) return none;
 		if (m.govLevel === 4 || (isWaste && city.disorder)) return { ...none, lost: Y, capLost: Y }; // Anarchy; disorder wastes all shields
@@ -212,7 +217,7 @@ const Civ3Parse = (() => {
 		const Rp = R >= nopt ? 2 * R - nopt : R;
 		const rankNum = tdiv (Rp * Y + 1, 2);
 		const v = tdiv (m.maxD * rankNum + D * Y * nopt + tdiv (m.maxD * nopt, 2), m.maxD * nopt); // rank + distance, rounded
-		const scaled = tdiv (v * m.corruptionPct, 100);
+		const scaled = tdiv (v * m.corruptionPct, 100) - police;
 		const capLost = tdiv (Math.max (0, 9 - Ni) * Y, 10);     // at most 90%, -10% per Courthouse etc., rounded down
 		return { lost: Math.max (0, Math.min (scaled, capLost)), D, rankNum, nopt, NiTotal: Ni, capLost };
 	}
@@ -615,6 +620,7 @@ const Civ3Parse = (() => {
 				let match = 0, checked = 0;
 				for (const c of result.cities) {
 					const ni = c.reducers.length;
+					c.police = Object.entries (c.specialistTypes).reduce ((a, [t, n]) => a + n * ((rules.citizens[t] || {}).police || 0), 0);
 					checked++;
 					if (corruptedYield (m, c, ni, c.commerce, false).lost === c.corruption && corruptedYield (m, c, ni, c.shields, true).lost === c.waste) match++;
 					else c.modelOff = true;
@@ -622,7 +628,7 @@ const Civ3Parse = (() => {
 				result.model = { m, reducing, match, checked, fpSites,
 				                 lostFor: (c, ni, forWaste) => corruptedYield (m, c, ni, forWaste ? c.shields : c.commerce, forWaste).lost,
 				                 // Coins or shields lost from yield Y under government g (an index into the rules' governments)
-				                 lostAt: (c, ni, forWaste, Y, g) => corruptedYield (mAt (g), c, ni, Y, forWaste).lost,
+				                 lostAt: (c, ni, forWaste, Y, g, police) => corruptedYield (mAt (g), c, ni, Y, forWaste, police).lost,
 				                 partsFor: (c, ni, forWaste) => corruptionParts (m, c, ni, forWaste, forWaste ? c.shields : c.commerce) };
 				diag.push (`Corruption model (the game's own rule): ${gov.name} (${['minimal', 'nuisance', 'problematic', 'rampant', 'catastrophic', 'communal'][gov.corruption] || '?'}), ` +
 				           `${diffRow.name}, ${civ ? civ.noun : '?'}${m.commercial ? ' (Commercial)' : ''}, optimal cities ${m.ocn} -> ${m.nopt} for you, ` +
@@ -643,6 +649,10 @@ const Civ3Parse = (() => {
 			const W = world.width, H = world.height, count = W * H / 2;
 			if (first !== undefined && first + 212 * count <= b.length) {
 				const tile = (x, y) => { x = ((x % W) + W) % W; if (world.wrapY) y = ((y % H) + H) % H; return y < 0 || y >= H ? -1 : first + 212 * (y * (W / 2) + (x >> 1)); };
+				// A tile's offset from a city, the short way round the map
+				const fromCity = (c, o) => { const k = (o - first) / 212, y = Math.floor (k / (W / 2)), x = 2 * (k % (W / 2)) + (y & 1);
+					const near = (d, n, wrap) => wrap && Math.abs (d) > n / 2 ? d - Math.sign (d) * n : d;
+					return { dx: near (x - c.x, W, true), dy: near (y - c.y, H, world.wrapY) }; };
 				const terrain = (o) => b[o + 57] & 15, isWater = (o) => water.has (terrain (o)), bodyOf = (o) => i16 (o + 34);
 				const matched = result.cities.filter ((c) => { const o = tile (c.x, c.y); return o >= 0 && i16 (o + 30) === c.id; }).length;
 				if (matched === result.cities.length) {
@@ -747,6 +757,8 @@ const Civ3Parse = (() => {
 						for (const c of result.cities) {
 							const tiles = worked[c.id] || [];
 							c.tileYields = rules.governments.map ((g) => tiles.reduce ((a, o) => { const y = yieldOf (c, o, g); return { food: a.food + y.food, shields: a.shields + y.shields, commerce: a.commerce + y.commerce }; }, { food: 0, shields: 0, commerce: 0 }));
+							// Each worked tile but the city's own (no citizen works that): where it is and its yields per government
+							c.workedTiles = tiles.filter ((o) => i16 (o + 30) !== c.id).map ((o) => ({ ...fromCity (c, o), terrain: rules.terrains[b[o + 57] >> 4] || '?', yields: rules.governments.map ((g) => yieldOf (c, o, g)) }));
 							const now = c.tileYields[government];
 							c.tilesOk = !! now && now.food === c.foodTiles && now.shields === c.shields && now.commerce === c.tileCommerce;
 							// Worked land tiles with neither irrigation nor a mine (TILE +52 bits 3 and 2) where the terrain gains from

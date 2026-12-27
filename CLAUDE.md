@@ -66,7 +66,10 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
   `City_add_building_if_done` 0x4B9662). A unit takes ceil(cost / shields) turns. Buildable units (`City_can_build_unit`
   0x4C04E0): PRTO +116 advance, +124..+132 resources, +144 civs bitmask, +156 class (1 sea: water body > 20 tiles next to
   the city); a unit is hidden while any unit up its upgrade chain is buildable. Build planner: CITY +132 own sources only.
-- Specialist output is stored separately (fields 528/532/536) and is NOT in the city's gold/sci/lux.
+- Specialist output is stored separately (fields 528/532/536) and is NOT in the city's gold/sci/lux: the game adds count × CTZN
+  value last (exe 0x4B0A17), with no corruption, slider or building bonus (40/40 cities with specialists on 5 saves). "To
+  specialist" (`findSpecialists`) recomputes the whole city per freed tile; policemen and civil engineers are transcribed, not
+  on a save. The gains weren't compared with the city screen.
 - Difficulty optimal-cities % (DIFF +108): Chieftain 100, Warlord 95, Regent 90, Monarch 85, Emperor 80, Demigod 70,
   Deity 60, Sid 50. Difficulty corruption % (DIFF +116): 100 at every level in the default rules.
 - Building costs in BIQ are in **tens of shields**; unit costs are plain shields.

@@ -45,7 +45,9 @@ Sections: name(4) + count + entries each starting with their length. Offsets fro
 - **RACE**: city-name list (24 bytes each) and great-leader list (32 each) come first, plus 4 eras × 520 bytes of art paths:
   noun at +180+shift, culture group +2300+shift, aggression +2312+shift, shunned / favorite government +2320/+2324+shift, traits byte at +272+2080+shift (bit0 militaristic, 1 commercial, 2 expansionist, 3 scientific,
   4 religious, 5 industrious, 6 agricultural, 7 seafaring), shift = 24·cities + 32·leaders. Maya = #31 (Industrious, Agricultural).
-- **CTZN**: specialist outputs (entertainer 1 lux, tax collector 2 gold, scientist 3 research in default rules).
+- **CTZN**: citizen types (0 = laborer): name +8, plural +72, required tech +104, a turn's luxury +108, science +112, gold +116,
+  police +120 (off corruption and waste), shields +124 (for buildings). Default rules: entertainer 1 luxury, tax collector 2 gold,
+  scientist 3 science, policeman 1, civil engineer 2.
 
 ## Formulas
 **Corruption/waste**: the rule in the game's code (`City_compute_corrupted_yield`), exact in 42/42 cities for both;
