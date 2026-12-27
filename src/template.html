@@ -444,7 +444,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
-        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture against yours, war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
+        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture (total, per turn, and against yours), war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
         <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, food wasted at the size limit (more than you set, also while you wait for the tech), entertainers, unimproved worked tiles, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set; a Courthouse also when it cuts the city's corruption by the percentage you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
@@ -569,6 +569,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <th class="l" title="How they feel about you, by the game's own rule (lower score is better). Point at a value for the reasons">Attitude</th>
       <th class="l">Government</th><th>Cities</th>
       <th title="Their total culture">Culture</th>
+      <th title="Culture all their cities make each turn. Amber: more than yours. Point at a value for yours">Culture per turn</th>
       <th title="Their total culture ÷ yours. 0.5× = half of yours; above 1×, they have more culture than you, which raises the culture-flip risk in your cities near them">Culture ratio</th>
       <th class="l">Status</th><th class="l" title="You have an embassy with them">Embassy</th>
       <th class="l" title="Your units may move through their territory">Right of passage</th>
@@ -2193,7 +2194,7 @@ function renderDiplomacy (res) {
   const ps = res.players || [];
   $('diplomacy').hidden = ! ps.length;
   if (! ps.length) return;
-  const mine = res.myCulture ? res.myCulture.total : 0;
+  const mine = res.myCulture ? res.myCulture.total : 0, minePerTurn = res.myCulture ? res.myCulture.perTurn : 0;
   const byId = Object.fromEntries (ps.map ((p) => [p.id, p.name]));
   const order = [...ps].sort ((a, b) => (b.alive - a.alive) || (b.culture || 0) - (a.culture || 0));
   $('diplocount').textContent = `${ps.filter ((p) => p.alive).length} civs · ${ps.filter ((p) => p.alive && p.atWar).length} at war`;
@@ -2210,6 +2211,7 @@ function renderDiplomacy (res) {
        p.attitude ? p.attitude.score : ''],
       [p.alive ? p.government : '–', 'l'], [p.cities],
       [p.culture ?? '?'],
+      [p.alive ? p.culturePerTurn ?? '?' : '–', p.alive && p.culturePerTurn > minePerTurn ? 'amber' : '', `You make ${minePerTurn} a turn`],
       [ratio === null ? '?' : ratio.toFixed (2) + '×', ratio > 1 ? 'amber' : ''],
       [! p.alive ? 'Destroyed' : (p.atWar ? 'At war' : 'Peace'), 'l ' + (! p.alive ? 'dim' : (p.atWar ? 'red' : ''))],
       [p.embassy ? 'Yes' : '', 'l'],

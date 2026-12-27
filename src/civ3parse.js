@@ -1037,7 +1037,7 @@ const Civ3Parse = (() => {
 				result.players.push ({
 					id, race, name: rules.civs[race].noun, alive: ((remaining >>> id) & 1) === 1,
 					government: (rules.governments[i32 (o + 140)] || {}).name || '?', cities,
-					culture: cult ? i32 (cult + 12) : null,
+					culture: cult ? i32 (cult + 12) : null, culturePerTurn: cult ? i32 (cult + 16) : null,
 					atWar: b[mine + 3356 + id] !== 0, embassy: b[mine + 3388 + id] !== 0,
 					alliedAgainstYou, yourAllies,
 					// Treaty bits (LEAD +3868): bit1 right of passage (checked in-game: Japan and France, both ways); other bits unknown

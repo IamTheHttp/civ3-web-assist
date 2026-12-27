@@ -88,7 +88,7 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
   +3388 embassy[32] (bytes), +3740 contact[32], +3868 treaties[32] (bit1 right of passage; other bits unknown),
   +3996 allies against player k[32] (bitmask of players; in your own record: your allies against k). Both confirmed
   in-game (Japan and France: right of passage, allied with you against the Ottomans and the Celts). Each LEAD is followed by its CULT record: +12 total culture, +16 culture last turn
-  (yours equals the sum of your cities' culture). GAME +84: remaining players bitmap. AI governments all read Republic
+  (equals the sum of the civ's cities' culture for you and 46/46 living AI civs on 5 saves). GAME +84: remaining players bitmap. AI governments all read Republic
   (confirmed in-game). Attitude isn't stored: the viewer computes it with the game's rule (`Leader_get_attitude_toward` 0x440100;
   details in `docs/learnings/diplomacy.md`); matches the diplomacy screen for 4/4 civs (Japan, France Gracious; America,
   Ottomans Furious).
