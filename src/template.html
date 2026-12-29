@@ -749,7 +749,7 @@ const BASE_COLUMNS = [
     total: true, title: 'Raw commerce: from tiles, plus tourist attractions (wonders over 1000 years old), before corruption' },
   { key: 'corruption', sec: 'commerce', label: 'Corrupt', title: 'Commerce lost to corruption. ~: the game\'s corruption rule doesn\'t match here (the city may not be connected to the capital)', val: (c) => wi (c).corruption, show: (c) => (c.modelOff ? '~' : '') + arrow (c.corruption, wi (c).corruption), cls: (c) => wiCls (c, 'corruption') || (c.corruption ? 'amber' : 'dim'), tip: (c) => lossTip (c, false), total: true },
   { key: 'corruptionPct', sec: 'commerce', label: 'Corrupt %', val: (c) => wi (c).corruptionPct, show: (c) => arrow (c.corruptionPct, wi (c).corruptionPct, '%') + corruptionPartsText (c), tip: (c) => lossTip (c, false), cls: (c) => wiCls (c, 'corruptionPct') || pctClass (c.corruptionPct),
-    title: 'Share of the city\'s commerce lost to corruption; point at a value for how it is worked out. The brackets show its parts: distance to the palace + city rank; cap: their sum is over the most a city can lose', ratio: ['corruption', 'commerce'] },
+    title: 'Commerce lost to corruption (distance + rank)', ratio: ['corruption', 'commerce'] },
   { key: 'netCommerce', sec: 'commerce', label: 'Net Commerce', val: (c) => wi (c).commerce - wi (c).corruption, show: (c) => arrow (c.commerce - c.corruption, wi (c).commerce - wi (c).corruption),
     cls: (c) => { const v = wi (c).commerce - wi (c).corruption, n = c.commerce - c.corruption; return v === n ? '' : (v > n ? 'better changed' : 'worse changed'); }, total: true, title: 'Commerce after corruption' },
   { key: 'commerceMult', sec: 'commerce', label: 'Com ×', econ: true, title: 'What each coin of commerce after corruption is multiplied by, on average at your slider (or the tried one): Library, Marketplace and similar buildings. Point at it for each share',
@@ -1304,28 +1304,19 @@ function corruptionPartsText (c) {
   const pc = (v) => Math.round (x.pct * v);
   return ` (${c.modelOff ? '~' : ''}${pc (x.D / x.maxD)}% + ${pc (x.rankNum / (w.commerce * x.nopt))}%${x.scaled > x.capLost ? ', cap' : ''})`;
 }
-// How the game gets to the coins (or shields, waste = true) lost: distance + rank, rounded, then the cap. With a what-if:
-// for the numbers after it
+// The facts behind the coins (or shields, waste = true) lost, one short line each
 function lossTip (c, waste) {
   const res = state.result, w = wi (c), Y = waste ? w.shields : w.commerce, lost = waste ? w.waste : w.corruption;
   if (! res || ! res.model || ! c.reducers || ! Y) return '';
-  const unit = waste ? 'shields' : 'commerce', g = triedGov () ?? res.government, x = res.model.explain (c, w.ni, waste, Y, g);
-  const head = `${lost} of ${Y} ${unit} lost (${Math.round (100 * lost / Y)}%)` + (w.changed ? ', with what you try' : '');
-  if (x.whole) return `${head}\n${x.level === 4 ? 'Anarchy' : 'Disorder'} loses everything`;
-  if (c.isCapital) return `${head}\nThe capital loses nothing: it counts as 10 Courthouses, so its cap is 0%`;
-  const share = (coins) => `${(100 * coins / Y).toFixed (0)}% = ${coins.toFixed (1)}`, dist = x.D * Y / x.maxD, rank = x.rankNum / x.nopt;
-  const names = c.reducers.length === w.ni && w.ni ? c.reducers.map ((k) => res.rules.buildings[k].name).join (', ') : `${w.ni} corruption ${w.ni === 1 ? 'reducer' : 'reducers'}`;
+  const g = triedGov () ?? res.government, x = res.model.explain (c, w.ni, waste, Y, g), pc = (v) => Math.round (x.pct * v) + '%';
+  const head = `${lost} of ${Y} ${waste ? 'shields' : 'commerce'} lost (${Math.round (100 * lost / Y)}%)`;
+  if (x.whole) return `${head}\n${x.level === 4 ? 'Anarchy' : 'Disorder'}`;
+  if (c.isCapital) return `${head}\nCapital`;
   const lines = [head,
-    `Distance: ${share (dist)}` + (x.level === 5 ? ` (the same for every city under ${res.rules.governments[g].name})` : ` (${x.d} tiles from ${x.from ? (x.from === c ? 'its own palace' : `${x.from.name}, your nearest palace`) : 'the capital'}`) +
-      (x.level !== 5 ? (x.D !== x.d ? `, counts as ${x.D}${w.ni ? ` after ${names}` : ''}` : '') + `, of ${x.maxD})` : ''),
-    `Rank: ${share (rank)} (${x.level === 5 ? `half of your cities: ${x.R}` : `cities closer to the capital: ${x.R}`}` + (x.Rp !== x.R ? `, counts as ${x.Rp}: at or over the optimal number` : '') +
-      `; optimal number ${x.nopt}${w.ni ? ' here, with its reducers' : ''})`,
-    `Distance + rank = ${(dist + rank).toFixed (1)}, rounded to ${x.sum}`];
-  if (x.pct !== 100) lines.push (`Difficulty: × ${x.pct}%`);
-  const police = Math.trunc (x.sum * x.pct / 100) - x.scaled; if (police) lines.push (`Police specialists: −${police}`);
-  const cap = 10 * Math.max (0, 9 - x.NiTotal);
-  lines.push (x.scaled > x.capLost ? `Cap applied: at most ${cap}% = ${x.capLost} (90%, −10% per reducer, −70% with a Forbidden Palace-type wonder here)` : `Cap: ${cap}% = ${x.capLost}, not reached`);
-  if (c.modelOff) lines.push ('~ The rule doesn\'t match the game here: the city may have no trade route to the capital');
+    `Distance ${pc (x.D / x.maxD)}` + (x.level === 5 ? '' : `: ${x.d} tiles from ${x.from ? x.from.name : 'the capital'}`),
+    `Rank ${pc (x.rankNum / (Y * x.nopt))}: ` + (x.level === 5 ? `${x.R}, optimal ${x.nopt}` : `${x.R} ${x.R === 1 ? 'city' : 'cities'} closer, optimal ${x.nopt}`)];
+  if (x.scaled > x.capLost) lines.push (`Cap ${10 * Math.max (0, 9 - x.NiTotal)}%`);
+  if (c.modelOff) lines.push ('~ Not the same as the game');
   return lines.join ('\n');
 }
 // ---------- citizens' moods ----------
