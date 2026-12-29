@@ -446,7 +446,8 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>Sort</dt><dd>Click a column name. Click again to reverse.</dd>
         <dt>▾ Filter</dt><dd>On each column, as in a spreadsheet: sort, a condition (greater than, between, contains…) or tick the values to keep. A blue ▾ marks a filtered column. Filters and sorting use the real numbers, so a what-if tick never hides or moves a city; each view keeps its own filters.</dd>
         <dt>Building columns</dt><dd>One column per building of your game's rules that reduces corruption or adds science, gold, luxury or shields, with a short name such as <b>CH</b> (Courthouse) or <b>Lib</b> (Library). Ticked: the city has it. Tick a box to try a building (a city counts only its best power plant). In <b>Columns…</b>, a group (Science, Production…) takes every such building. Changed numbers show <i>now → then</i>; an amber outline marks a tick that isn't real. A blue outline and tag (such as <b>4t</b>) mark the building the city builds now, with the turns left. Buildings made obsolete by a tech you know aren't shown.</dd>
-        <dt>The gain next to a tick</dt><dd>What one building would gain the city per turn, after upkeep. The colour is the gain in gold a turn, by the worth of a shield, food, gold, science and luxury set in Settings (default a shield or food = 4 gold): <span class="green">green</span> above 10, <span class="amber">amber</span> 5–10, grey 0–5, <span class="red">red</span> a loss. Point at a cell for the cost and the turns to pay it back. The columns sort largest gain first. A building that needs a tech you don't know shows the tech instead (Settings can show it anyway). Set the limits, the worths and icons or words in Settings.</dd>
+        <dt>The gain next to a tick</dt><dd>What one building would gain the city per turn, after upkeep. The colour is the gain in gold a turn, by the worth of a shield, food, gold, science and luxury set in Settings (default a shield or food = 4 gold): <span class="green">green</span> above 10, <span class="amber">amber</span> 5–10, grey 0–5, <span class="red">red</span> a loss. Point at a cell for the cost and the turns to pay it back. The columns sort largest gain first. Buildings that only reduce corruption (Courthouse, Police Station) show the commerce (<code>com</code>) and shields (<code>shd</code>) they save, before the slider, the multipliers and upkeep; the hover box has the final yields, and the colour and the sort use those (Settings can show them in the cell). A building that needs a tech you don't know shows the tech instead (Settings can show it anyway). Set the limits, the worths and icons or words in Settings.</dd>
+        <dt>Shd × and Com ×</dt><dd>What the city's buildings multiply each shield after waste and each coin after corruption by. Com × is the average over your slider: with 60% science ×1.5 and 40% gold ×1, it is ×1.3.</dd>
         <dt>Max citizens</dt><dd>The most citizens a city holds without disorder and without specialists: the content ones of your difficulty, plus 1 for each content face (buildings, military units) and each luxury step (resources, slider), minus war weariness and other causes. Food and the Aqueduct and Hospital limits are separate. It follows your ticks, <b>Try slider</b> and <b>Try government</b>. Red: more citizens than that; amber: full.</dd>
         <dt>Unhappy causes</dt><dd>What makes citizens unhappy before anything calms them. Point at it, or at Unhappy, for both sides. The <b>Happiness</b> view shows these columns.</dd>
         <dt>To specialist</dt><dd>Workers that make more as a specialist. What a tile brings in shrinks through corruption, waste, your slider and rounding; a specialist's output skips all of these. Example: <code>1 Scientist: +3 sci</code>. Point at it to see which tiles to free and what each one really brings. Net food never goes below 0; food counts nothing where the size limit wastes it, else its worth in Settings. In the city screen, click the tile, then click the new specialist until it is the right type.</dd>
@@ -741,6 +742,9 @@ const BASE_COLUMNS = [
   { key: 'netShields', sec: 'shields', label: 'Net Shields', val: (c) => wi (c).production, show: (c) => arrow (c.production, wi (c).production),
     cls: (c) => { const v = wi (c).production, n = c.production; return v === n ? '' : (v > n ? 'better changed' : 'worse changed'); }, total: true,
     title: 'Shields after waste, with Factory (+50%), power plant (+50%, Nuclear +100%) and Manufacturing Plant (+50%) bonuses' },
+  { key: 'shieldMult', sec: 'shields', label: 'Shd ×', title: 'What each shield after waste is multiplied by: Factory, power plant and similar buildings. Point at it for the buildings',
+    val: (c) => state.result.shieldMult (wi (c).set) / 4, show: (c) => arrow (multText (state.result.shieldMult (c.buildings) / 4), multText (state.result.shieldMult (wi (c).set) / 4)),
+    cls: (c) => state.result.shieldMult (wi (c).set) > 4 ? '' : 'dim', tip: (c) => state.result.shieldMultNames (wi (c).set).join (', ') },
   { key: 'commerce', sec: 'commerce', label: 'Commerce', val: (c) => wi (c).commerce, show: (c) => arrow (c.commerce, wi (c).commerce), cls: (c) => wiCls (c, 'commerce', true), tip: (c) => c.touristCommerce ? `${c.tileCommerce} from tiles + ${c.touristCommerce} from tourist attractions (wonders over 1000 years old)` : '',
     total: true, title: 'Raw commerce: from tiles, plus tourist attractions (wonders over 1000 years old), before corruption' },
   { key: 'corruption', sec: 'commerce', label: 'Corrupt', title: 'Commerce lost to corruption. ~: the game\'s corruption rule doesn\'t match here (the city may not be connected to the capital)', val: (c) => wi (c).corruption, show: (c) => (c.modelOff ? '~' : '') + arrow (c.corruption, wi (c).corruption), cls: (c) => wiCls (c, 'corruption') || (c.corruption ? 'amber' : 'dim'), tip: (c) => lossTip (c, false), total: true },
@@ -748,6 +752,9 @@ const BASE_COLUMNS = [
     title: 'Share of the city\'s commerce lost to corruption; point at a value for how it is worked out. Over the cap, brackets show the uncapped parts: distance to the palace + city rank', ratio: ['corruption', 'commerce'] },
   { key: 'netCommerce', sec: 'commerce', label: 'Net Commerce', val: (c) => wi (c).commerce - wi (c).corruption, show: (c) => arrow (c.commerce - c.corruption, wi (c).commerce - wi (c).corruption),
     cls: (c) => { const v = wi (c).commerce - wi (c).corruption, n = c.commerce - c.corruption; return v === n ? '' : (v > n ? 'better changed' : 'worse changed'); }, total: true, title: 'Commerce after corruption' },
+  { key: 'commerceMult', sec: 'commerce', label: 'Com ×', econ: true, title: 'What each coin of commerce after corruption is multiplied by, on average at your slider (or the tried one): Library, Marketplace and similar buildings. Point at it for each share',
+    val: (c) => { const m = commerceMult (c); return m ? m.value : 0; }, show: (c) => { const m = commerceMult (c); return m ? multText (m.value) : '–'; },
+    cls: (c) => { const m = commerceMult (c); return m && m.value > 1 ? '' : 'dim'; }, tip: (c) => { const m = commerceMult (c); return m ? m.tip : ''; } },
   { key: 'gold', sec: 'output', label: 'Gold', title: 'Gold after Marketplace etc.', val: (c) => wi (c).gold, show: (c) => arrow (c.gold, wi (c).gold), cls: (c) => wiCls (c, 'gold', true), total: true },
   { key: 'luxury', sec: 'output', label: 'Lux', title: 'Luxury after Marketplace etc.', val: (c) => wi (c).luxury, show: (c) => arrow (c.luxury, wi (c).luxury), cls: (c) => wiCls (c, 'luxury', true), total: true },
   { key: 'science', sec: 'output', label: 'Sci', title: 'Science after Library etc.', val: (c) => wi (c).science, show: (c) => arrow (c.science, wi (c).science), cls: (c) => wiCls (c, 'science', true), total: true },
@@ -780,8 +787,8 @@ let state = { result: null, sortKey: 'size', sortDir: -1, fileName: '', loadedAt
 
 // ---------- views: named sets of columns, saved in this browser ----------
 const DEFAULT_VIEWS = [
-  { name: 'Effects', columns: ['name', 'size', '@buildings'] },
-  { name: 'Corruption management', columns: ['name', 'size', 'shields', 'waste', 'wastePct', 'netShields', 'commerce', 'corruption', 'corruptionPct', 'netCommerce', '@corruption', 'upkeep', 'build'] },
+  { name: 'Effects', columns: ['name', 'size', 'shieldMult', 'commerceMult', '@buildings'] },
+  { name: 'Corruption management', columns: ['name', 'size', 'shields', 'waste', 'wastePct', 'netShields', 'shieldMult', 'commerce', 'corruption', 'corruptionPct', 'netCommerce', 'commerceMult', '@corruption', 'upkeep', 'build'] },
   { name: 'Build next', columns: ['name', 'size', 'attention', 'corruptionPct', 'build'] },
   { name: 'Net production', columns: ['name', 'foodRaw', 'foodNet', 'shields', 'wastePct', 'netShields', 'commerce', 'corruptionPct', 'netCommerce', 'gold', 'science'] },
   { name: 'Culture', columns: ['name', 'cultureTotal', 'culture', 'flip'] },
@@ -797,10 +804,17 @@ function loadViews () {
       v.seen = v.seen || ['Overview', 'Growth & happiness', 'Corruption management', 'All columns'];
       for (const d of DEFAULT_VIEWS)
         if (! v.seen.includes (d.name)) { v.views.splice (Math.max (0, v.views.length - 1), 0, JSON.parse (JSON.stringify (d))); v.seen.push (d.name); }
+      // Default views saved without the multiplier columns and otherwise unchanged get them
+      const plain = (cols) => (cols || []).map (columnKey).filter ((k) => ! k.endsWith ('Mult')).sort ().join ();
+      if (! v.seen.includes ('multipliers')) {
+        for (const d of DEFAULT_VIEWS) if (d.columns && d.columns.includes ('shieldMult'))
+          for (const x of v.views) if (x.name === d.name && x.columns && plain (x.columns) === plain (d.columns)) x.columns = [...d.columns];
+        v.seen.push ('multipliers');
+      }
       return v;
     }
   } catch (e) { /* ignore */ }
-  return { views: JSON.parse (JSON.stringify (DEFAULT_VIEWS)), current: 0, seen: DEFAULT_VIEWS.map ((d) => d.name) };
+  return { views: JSON.parse (JSON.stringify (DEFAULT_VIEWS)), current: 0, seen: [...DEFAULT_VIEWS.map ((d) => d.name), 'multipliers'] };
 }
 function saveViews () { try { localStorage.setItem ('civ3viewer.views', JSON.stringify (state.views)); } catch (e) { /* ignore */ } }
 state.views = loadViews ();
@@ -1034,7 +1048,8 @@ function effectOf (c, key) {
     const kept = base.corruption - e.corruption;
     notes.push (`Corruption ${base.corruption} → ${e.corruption}: ${kept} commerce kept, split by your slider and buildings into the lines above`);
   }
-  return { value: gain, payback, sort: gain, commerce: ng + ds + dl, shields: dsh, corruption: [base.corruption, e.corruption], text: parts.map ((x) => x.text).join (', ') || '0', parts, lines, notes, foot,
+  return { value: gain, payback, sort: gain, commerce: ng + ds + dl, shields: dsh, corruption: [base.corruption, e.corruption],
+           saved: onlyReducer (bd) ? [base.corruption - e.corruption, base.waste - e.waste] : null, text: parts.map ((x) => x.text).join (', ') || '0', parts, lines, notes, foot,
            tip: detail + '.\n' + (payback ? `Costs ${cost} shields = ${g (costG)} gold; gains ${g (gain)} gold a turn; pays back in ${payback} turns.`
                          : `Costs ${cost} shields; the gain doesn't cover its upkeep, so it never pays back.`) + at + '\n' + worth };
 }
@@ -1067,7 +1082,7 @@ const ICON_W = { shield: 13, gold: 16, upkeep: 16, science: 9, luxury: 10, food:
 // fallback.
 function renderEffect (td, e) {
   if (e.lines) td.fx = e;
-  if (state.attention.effectStyle === 'words' || ! e.parts || ! e.parts.length || ! Object.keys (ICONS).length) return;
+  if (savedText (e) !== null || state.attention.effectStyle === 'words' || ! e.parts || ! e.parts.length || ! Object.keys (ICONS).length) return;
   td.textContent = '';
   for (const x of e.parts) {
     const n = Math.abs (parseInt (x.v.replace ('−', '-'), 10)) || 0, w = ICON_W[x.icon] || 14, span = document.createElement ('span');
@@ -1085,9 +1100,26 @@ function gainClass (e) {
   if (! e.text || e.value <= -1e6) return 'dim';
   return e.value > g.good ? 'green' : e.value >= g.ok ? 'amber' : e.value >= 0 ? 'dim' : 'red';
 }
+// A corruption reducer's cell: the raw commerce and shields it saves, before the slider, the multipliers and upkeep.
+// null for other buildings, or with the final yields chosen in Settings
+function savedText (e) {
+  if (! e.saved || state.attention.reducerCells === 'final') return null;
+  return [[e.saved[0], 'com'], [e.saved[1], 'shd']].filter (([v]) => v).map (([v, w]) => `${v > 0 ? '+' : ''}${v} ${w}`).join (', ') || '0';
+}
+// The city's commerce multiplier: each share of the slider with the bonuses of its buildings, added up. null: no slider
+// known, or a government that loses all commerce
+function commerceMult (c) {
+  const res = state.result, R = triedRates () || res.rates, w = wi (c), g = res.rules && res.rules.governments[triedGov () ?? res.government];
+  if (! res.econ || ! R || ! w.set || (g && g.corruption === 4)) return null;
+  const m = res.econ.bonus (w.set), parts = [['Science', R.science, m.sci, 'science50', 'doublesScience'], ['Gold', R.tax, m.gold, 'gold50'], ['Luxury', R.luxury, m.lux, 'luxury50']];
+  const names = (flags) => [...w.set].map ((k) => res.rules.buildings[k]).filter ((b) => b && flags.some ((f) => b[f]) && ! (b.obsoleteBy >= 0 && res.knownTechs && res.knownTechs.has (b.obsoleteBy))).map ((b) => b.name);
+  return { value: parts.reduce ((s, [, r, x]) => s + r * x, 0) / 10,
+           tip: parts.map (([name, r, x, ...f]) => `${name}: ${r * 10}% of commerce ×${x}${x > 1 ? ` (${names (f).join (', ')})` : ''}`).join ('\n') + '\nThe game rounds each share, so a few coins can differ' };
+}
+const multText = (v) => '×' + +v.toFixed (2);
 // An Effect column: sorts by the gain (largest first), coloured by it
 function effectColumn (key, extra, of = (c) => effectOf (c, key)) {
-  return { ...extra, val: (c) => of (c).sort ?? of (c).value, show: (c) => of (c).text,
+  return { ...extra, val: (c) => of (c).sort ?? of (c).value, show: (c) => savedText (of (c)) ?? of (c).text,
            cls: (c) => gainClass (of (c)), render: (c, td) => renderEffect (td, of (c)), tip: (c) => of (c).lines ? '' : of (c).tip || '', firstDir: -1 };
 }
 
@@ -1356,6 +1388,7 @@ const DEFAULT_ATTENTION = {
             Aqueduct: [6, 6, 6, null], Hospital: [12, null, null, null], Factory: [12, null, null, null] },
   overrides: {}, // game id -> { city key -> tier index }
   showUnresearched: false,                 // Effect cells of buildings that need a tech you don't know: hidden ('needs <tech>')
+  reducerCells: 'saved',                   // Courthouse and Police Station cells: 'saved' (raw commerce and shields) or 'final' (as the other buildings)
   effectStyle: 'icons',                    // Effect cells: 'icons' (the game's icons) or 'words' (+2 sci, +3 gold)
   gainColors: { good: 10, ok: 5 },         // Effect colours by gain in gold a turn: green above good, amber from ok, red below 0
   values: { shield: 4, food: 4, gold: 1, science: 1, luxury: 1 }, // worth of one of each, in gold, for payback
@@ -1467,6 +1500,10 @@ function renderSettings () {
   for (const [v, label] of [['icons', 'Icons'], ['words', 'Words (+2 sci, +3 gold)']]) style.appendChild (el ('option', { value: v, textContent: label, selected: A.effectStyle === v }));
   style.addEventListener ('change', () => { A.effectStyle = style.value; changed (); });
   row ('Show effects as', style);
+  const cells = el ('select', {});
+  for (const [v, label] of [['saved', 'Commerce and shields saved'], ['final', 'Final yields, after slider and upkeep']]) cells.appendChild (el ('option', { value: v, textContent: label, selected: A.reducerCells === v }));
+  cells.addEventListener ('change', () => { A.reducerCells = cells.value; changed (); });
+  row ('Courthouse and Police Station show', cells);
   const unres = el ('select', {});
   for (const [v, label] of [['hide', 'Hide (show the tech it needs)'], ['show', 'Show']]) unres.appendChild (el ('option', { value: v, textContent: label, selected: (A.showUnresearched ? 'show' : 'hide') === v }));
   unres.addEventListener ('change', () => { A.showUnresearched = unres.value === 'show'; changed (); });
@@ -1485,7 +1522,7 @@ function renderSettings () {
   row ('Target per city', wpc, 'a captured worker counts ½');
   const reset = el ('button', { type: 'button', textContent: 'Restore defaults' });
   reset.addEventListener ('click', () => {
-    A.effectStyle = DEFAULT_ATTENTION.effectStyle; A.showUnresearched = DEFAULT_ATTENTION.showUnresearched; A.gainColors = { ...DEFAULT_ATTENTION.gainColors }; A.values = { ...DEFAULT_ATTENTION.values };
+    A.effectStyle = DEFAULT_ATTENTION.effectStyle; A.reducerCells = DEFAULT_ATTENTION.reducerCells; A.showUnresearched = DEFAULT_ATTENTION.showUnresearched; A.gainColors = { ...DEFAULT_ATTENTION.gainColors }; A.values = { ...DEFAULT_ATTENTION.values };
     A.workersPerCity = DEFAULT_ATTENTION.workersPerCity;
     changed (); renderSettings ();
   });
@@ -3845,7 +3882,7 @@ $('viewdelete').addEventListener ('click', () => {
   state.views.current = Math.max (0, state.views.current - 1); saveViews (); renderViewEditor (); render (); renderViewPicker ();
 });
 $('viewreset').addEventListener ('click', () => {
-  state.views = { views: JSON.parse (JSON.stringify (DEFAULT_VIEWS)), current: 0, seen: DEFAULT_VIEWS.map ((d) => d.name) }; saveViews (); renderViewEditor (); render (); renderViewPicker ();
+  state.views = { views: JSON.parse (JSON.stringify (DEFAULT_VIEWS)), current: 0, seen: [...DEFAULT_VIEWS.map ((d) => d.name), 'multipliers'] }; saveViews (); renderViewEditor (); render (); renderViewPicker ();
 });
 renderViewPicker ();
 $('resetwhatif').addEventListener ('click', () => { state.toggles = {}; state.slider.on = false; state.govTry = null; render (); });
