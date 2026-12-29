@@ -246,12 +246,6 @@ const Civ3Parse = (() => {
 		const capLost = tdiv (Math.max (0, 9 - Ni) * Y, 10);     // at most 90%, -10% per Courthouse etc., rounded down
 		return { lost: Math.max (0, Math.min (scaled, capLost)), D, rankNum, nopt, NiTotal: Ni, capLost, sum: v, scaled, d, from, R, Rp, whole: false };
 	}
-	// The parts as shares of the city's yield, for display: distance, rank, cap; share = what is lost
-	function corruptionParts (m, city, ni, isWaste, Y) {
-		const x = corruptedYield (m, city, ni, Y, isWaste);
-		if (Y <= 0) return { dist: 0, rank: 0, cap: 0, share: 0 };
-		return { dist: x.D / m.maxD, rank: x.rankNum / (Y * x.nopt), cap: Math.max (0, 9 - x.NiTotal) / 10, share: x.lost / Y };
-	}
 
 	// options.player: which human player to read (hot-seat games have several); default the lowest-numbered human
 	function parse (fileBytes, loadedRules, options = {}) {
@@ -655,8 +649,7 @@ const Civ3Parse = (() => {
 				                 // Coins or shields lost from yield Y under government g (an index into the rules' governments)
 				                 lostAt: (c, ni, forWaste, Y, g, police) => corruptedYield (mAt (g), c, ni, Y, forWaste, police).lost,
 				                 // Every step of it, for the hover text
-				                 explain: (c, ni, forWaste, Y, g, police) => ({ ...corruptedYield (mAt (g), c, ni, Y, forWaste, police), maxD: m.maxD, level: mAt (g).govLevel, pct: m.corruptionPct }),
-				                 partsFor: (c, ni, forWaste) => corruptionParts (m, c, ni, forWaste, forWaste ? c.shields : c.commerce) };
+				                 explain: (c, ni, forWaste, Y, g, police) => ({ ...corruptedYield (mAt (g), c, ni, Y, forWaste, police), maxD: m.maxD, level: mAt (g).govLevel, pct: m.corruptionPct }) };
 				diag.push (`Corruption model (the game's own rule): ${gov.name} (${['minimal', 'nuisance', 'problematic', 'rampant', 'catastrophic', 'communal'][gov.corruption] || '?'}), ` +
 				           `${diffRow.name}, ${civ ? civ.noun : '?'}${m.commercial ? ' (Commercial)' : ''}, optimal cities ${m.ocn} -> ${m.nopt} for you, ` +
 				           `${m.palaceWonders} Forbidden Palace-type wonder(s)`);

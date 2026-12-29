@@ -748,8 +748,8 @@ const BASE_COLUMNS = [
   { key: 'commerce', sec: 'commerce', label: 'Commerce', val: (c) => wi (c).commerce, show: (c) => arrow (c.commerce, wi (c).commerce), cls: (c) => wiCls (c, 'commerce', true), tip: (c) => c.touristCommerce ? `${c.tileCommerce} from tiles + ${c.touristCommerce} from tourist attractions (wonders over 1000 years old)` : '',
     total: true, title: 'Raw commerce: from tiles, plus tourist attractions (wonders over 1000 years old), before corruption' },
   { key: 'corruption', sec: 'commerce', label: 'Corrupt', title: 'Commerce lost to corruption. ~: the game\'s corruption rule doesn\'t match here (the city may not be connected to the capital)', val: (c) => wi (c).corruption, show: (c) => (c.modelOff ? '~' : '') + arrow (c.corruption, wi (c).corruption), cls: (c) => wiCls (c, 'corruption') || (c.corruption ? 'amber' : 'dim'), tip: (c) => lossTip (c, false), total: true },
-  { key: 'corruptionPct', sec: 'commerce', label: 'Corrupt %', val: (c) => wi (c).corruptionPct, show: (c) => arrow (c.corruptionPct, wi (c).corruptionPct, '%') + uncapped (c), tip: (c) => lossTip (c, false), cls: (c) => wiCls (c, 'corruptionPct') || pctClass (c.corruptionPct),
-    title: 'Share of the city\'s commerce lost to corruption; point at a value for how it is worked out. Over the cap, brackets show the uncapped parts: distance to the palace + city rank', ratio: ['corruption', 'commerce'] },
+  { key: 'corruptionPct', sec: 'commerce', label: 'Corrupt %', val: (c) => wi (c).corruptionPct, show: (c) => arrow (c.corruptionPct, wi (c).corruptionPct, '%') + corruptionPartsText (c), tip: (c) => lossTip (c, false), cls: (c) => wiCls (c, 'corruptionPct') || pctClass (c.corruptionPct),
+    title: 'Share of the city\'s commerce lost to corruption; point at a value for how it is worked out. The brackets show its parts: distance to the palace + city rank; cap: their sum is over the most a city can lose', ratio: ['corruption', 'commerce'] },
   { key: 'netCommerce', sec: 'commerce', label: 'Net Commerce', val: (c) => wi (c).commerce - wi (c).corruption, show: (c) => arrow (c.commerce - c.corruption, wi (c).commerce - wi (c).corruption),
     cls: (c) => { const v = wi (c).commerce - wi (c).corruption, n = c.commerce - c.corruption; return v === n ? '' : (v > n ? 'better changed' : 'worse changed'); }, total: true, title: 'Commerce after corruption' },
   { key: 'commerceMult', sec: 'commerce', label: 'Com ×', econ: true, title: 'What each coin of commerce after corruption is multiplied by, on average at your slider (or the tried one): Library, Marketplace and similar buildings. Point at it for each share',
@@ -1293,14 +1293,16 @@ function rebuildColumns () {
   const at = BASE_COLUMNS.findIndex ((c) => c.key === 'upkeep');
   COLUMNS = [...BASE_COLUMNS.slice (0, at), ...extra, ...BASE_COLUMNS.slice (at)];
 }
-// Corruption above the cap: the formula's distance and rank parts, shown when their sum is over the cap
-function uncapped (c) {
-  const res = state.result;
-  if (! res || ! res.model || c.isCapital || c.modelOff || triedGov () !== null) return ''; // the parts are for your own government
-  const p = res.model.partsFor (c, wi (c).ni, false);
-  if (! p || p.dist + p.rank <= p.cap + 1e-9) return '';
-  const pc = (x) => Math.round (100 * x), d = pc (p.dist), k = pc (p.rank);
-  return ` (${d}% + ${k}%)`;
+// The two parts of a city's corruption, before the cap: distance to the palace + city rank, with what you try,
+// times the difficulty's corruption %. 'cap'
+// when their sum is over it; ~: the rule doesn't match the game here. The capital has none
+function corruptionPartsText (c) {
+  const res = state.result, w = wi (c), g = triedGov () ?? (res && res.government);
+  if (! res || ! res.model || c.isCapital || ! c.reducers || ! w.commerce) return '';
+  const x = res.model.explain (c, w.ni, false, w.commerce, g);
+  if (x.whole) return '';
+  const pc = (v) => Math.round (x.pct * v);
+  return ` (${c.modelOff ? '~' : ''}${pc (x.D / x.maxD)}% + ${pc (x.rankNum / (w.commerce * x.nopt))}%${x.scaled > x.capLost ? ', cap' : ''})`;
 }
 // How the game gets to the coins (or shields, waste = true) lost: distance + rank, rounded, then the cap. With a what-if:
 // for the numbers after it
