@@ -38,6 +38,10 @@
   foreign group was their people destroyed (razed 0x563370, disbanded 0x4EA999, 0x4B8E8B), m17 their citizens or units
   of their nationality lost in the player's hands (`City_remove_population`, `Unit_despawn`), m18 told to leave or face war
   (0x438370, 0x508502, message DM_AI_BORDER_WAR).
+- m17 rises for starvation (0x4B20A5), hurrying with citizens (0x4B5FE9), a power plant meltdown (0x4B4A49) and units used
+  up (a Settler that founds a city, 0x5B366C); not for combat, bombardment, nukes, disease, razing or joining a city.
+- The Diplomacy page's glossary (`ATTITUDE_GLOSSARY` in `src/template.html`) states the points of `attitudeOf`
+  (`src/civ3parse.js`): change both together.
 - The viewer lists each part with its details: `players[].attitude.reasons` = [text, points, { note, fades, by }].
 - **Decay** (AI begin_turn 0x446C68): each turn, a field above 0 loses 1 with chance 1/N: m0 128, m1 256, m2 512, m3 512,
   m4 32, m5 4, m6 64, m7 32, m8 32, m10 16, m11 1024, m12 256, m13 2, m15 1024, m16 1024, m17 128, m18 32; m9 −10 a turn

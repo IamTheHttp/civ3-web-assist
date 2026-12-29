@@ -869,7 +869,7 @@ const Civ3Parse = (() => {
 				s += add (m (8), `you refused their demands${times (m (8))}`, { fades: slowly (32) });
 				s += add (-Math.min (m (10), 1), 'you made deals with them', { fades: 'Each deal is forgotten after about 16 turns' });
 				s += add (-Math.min (m (15), 10), `you left them a city you could take${times (m (15))}`, { fades: lasts });
-				s += add (m (17), `their people died in your hands${times (m (17))}`, { note: 'Citizens of their nationality in your cities, or captured units', fades: lasts });
+				s += add (m (17), `you starved or used up their people${times (m (17))}`, { note: 'Their citizens in your cities that starved or were spent to hurry production, or captured units used up. Not combat', fades: lasts });
 				s += add (m (18), `you told their troops to leave or face war${times (m (18))}`, { fades: slowly (32) });
 				s += add (yourNationals[A] || 0, 'they hold units of your nationality', { note: '1 for each, such as captured Workers' });
 				if (i32 (t + 3996 + 4 * A)) { const bits = i32 (t + 3996 + 4 * A) >>> 0;
@@ -901,7 +901,7 @@ const Civ3Parse = (() => {
 				s += add (total (common), 'common enemies', { by: common });
 				// What the civs that A knows (and isn't at war with) hold against you
 				const SPREAD = [[0, 2, 'you declared war on them'], [1, 2, 'you broke a deal with them'], [2, 3, 'you made a separate peace while allied with them'],
-					[3, 1, 'you declared war with a treaty in force'], [16, 8, 'you destroyed cities of their people'], [17, 1, 'their people died in your hands']];
+					[3, 1, 'you declared war with a treaty in force'], [16, 8, 'you destroyed cities of their people'], [17, 1, 'you starved or used up their people']];
 				const spread = [];
 				for (let j = 1; j < 32; j++) {
 					const lj = leadOf[j];

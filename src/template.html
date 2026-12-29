@@ -311,6 +311,9 @@ td.noroute { text-decoration: line-through; }
 #resbox table.diplo td.wrap { max-width: 42em; }
 #resgroup { margin-left: 10px; vertical-align: middle; text-transform: none; letter-spacing: 0; font-weight: 400; }
 .wwhead { font-size: 12px; font-weight: 600; color: var(--gold); margin: 18px 0 0; text-transform: uppercase; letter-spacing: .4px; }
+#attglossary { margin: 8px 0 14px; scroll-margin-top: 140px; }
+#attglossary summary { cursor: pointer; color: var(--accent); }
+#attglossary th[scope] { padding-top: 12px; }
 #attitudebody { padding: 4px 16px 16px; }
 table.why { width: 100%; }
 table.why td { white-space: normal; vertical-align: top; }
@@ -400,7 +403,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
 <main>
 
   <dialog id="attitude" aria-labelledby="attitudetitle">
-    <div class="helphead"><h2 id="attitudetitle"></h2><button id="attitudeclose" type="button">Close</button></div>
+    <div class="helphead"><h2 id="attitudetitle"></h2><button id="attitudehelp" type="button">What changes attitude</button> <button id="attitudeclose" type="button">Close</button></div>
     <div id="attitudebody"></div>
   </dialog>
   <dialog id="alertsettings" aria-labelledby="alertsettitle">
@@ -459,7 +462,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
-        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons; click it to see which civilizations are behind them and how long each lasts), government, cities, culture (total, per turn, and against yours), war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
+        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons; click it to see which civilizations are behind them and how long each lasts; <i>What changes attitude</i> under the table lists every event and its points), government, cities, culture (total, per turn, and against yours), war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
         <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, food wasted at the size limit (more than you set, also while you wait for the tech), entertainers, unimproved worked tiles, workers better off as specialists, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set; a Courthouse also when it cuts the city's corruption by the percentage you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
@@ -601,6 +604,10 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <th title="The most gold per turn they agree to pay in a deal: their net gold per turn − their cities − 1. Point at a value for the parts">Most gold per turn</th>
     </tr></thead><tbody id="diplorows"></tbody></table></div>
     <p class="histnote"><s>Struck through</s>: no trade route, so the resource can't be traded now. Attitude: worked out with the game's own rule (the save doesn't store it); point at it for the reasons, click it for who and how long. Treaties count every turn; gifts fade within a few turns; war declarations, broken deals and razed cities stay for most of the game. Only civilizations you have met are listed.</p>
+    <details id="attglossary"><summary>What changes attitude: every event and its points</summary>
+      <p class="histnote">Minus is good, plus is bad. "Others" are the civilizations that know the victim and aren't at war with it. Read from the game's code; most points aren't confirmed in the game.</p>
+      <div class="diplowrap"><table class="diplo why" id="attglossarytable"><thead><tr><th class="l">Event</th><th class="l">Points with them</th><th class="l">Points with others</th><th class="l">How long</th></tr></thead></table></div>
+    </details>
     <div id="resbox" hidden>
       <h3 class="wwhead">Who has each resource <span class="seg" role="group" aria-label="Group by" id="resgroup">
         <button type="button" data-group="resource">By resource</button><button type="button" data-group="civ">By civilization</button></span></h3>
@@ -2344,6 +2351,57 @@ function showAttitude (id) {
     el ('table', { className: 'diplo why' }, [el ('thead', {}, [el ('tr', {}, [el ('th', { textContent: 'Points' }), el ('th', { className: 'l', textContent: 'Why' }), el ('th', { className: 'l', textContent: 'How long' })])]), tb]));
   $('attitude').showModal ();
 }
+// The glossary: [event, points with them, points with others, how long, note]. Same rule as attitudeOf in civ3parse.js
+const ATTITUDE_GLOSSARY = [
+  ['What you do to them', [
+    ['You declare war on them', '+4 each', '+1 each, at most +2', '~128 turns each'],
+    ['You declare war with a treaty in force', '+2 each, at most +4', '+1', '~512 turns each', 'On top of the war declaration'],
+    ['You break a deal', '+4 each, at most +8', '+1 each, at most +2', '~256 turns each', 'A deal ended early. A cut trade route counts too, when you were the seller'],
+    ['You make a separate peace while allied with them', '+8 each, at most +16', '+1 each, at most +3', '~512 turns each'],
+    ['You kill their units', '+1 each, at most +10', '', '~4 turns each'],
+    ['War damage', '+1 each, at most +10; the same again on the turn itself', '', '~2 turns each', 'Bombardment, combat, pillage; a captured city counts 16. At peace it also halves each turn'],
+    ['You raze or disband a city of their people', '+16 each', '+1 each, at most +8', '~1,000 turns each', 'For a disbanded city: the civilization with the most citizens there'],
+    ['You starve or use up their people', '+1 each', '+1', '~128 turns each', 'Their citizens in your cities that starve or are spent to hurry production, or captured units used up'],
+    ['Nuclear attack on them', '+32 each', '', '~1,000 turns each'],
+    ['Nuclear attack on another civilization', '+16 each', '', '~256 turns each', 'With civilizations that aren\'t at war with the target'],
+    ['You are caught spying', '+4 each', '', '~32 turns each'] ]],
+  ['Diplomacy', [
+    ['You give gifts', '−1 per 10 gold, at most −10', '', '10 gold a turn', 'Techs and other gifts count by their value'],
+    ['You make a deal', '−1', '', '~16 turns each'],
+    ['You accept their demand', '−1 each', '', '~32 turns each'],
+    ['You refuse their demand', '+1 each', '', '~32 turns each', 'They can also declare war at once'],
+    ['You leave them a city you could take', '−1 each, at most −10', '', '~1,000 turns each', 'The least certain entry: from a choice in the game\'s capture popup'],
+    ['You demand tribute', '+2 each', '', '~64 turns each'],
+    ['You tell their troops to leave or face war', '+1 each', '', '~32 turns each'],
+    ['Your troops are in their land', '+1 asked to leave, +5 told to leave', '', 'While it lasts'],
+    ['Your trade embargo against them', '+10, or +2 at war', '', 'While it lasts'] ]],
+  ['Agreements in force', [
+    ['Mutual protection pact', '−10', '', 'While it lasts'],
+    ['Right of passage', '−5', '', 'While it lasts'],
+    ['A resource deal', '−5', '', 'While it lasts', 'Not counted in the viewer\'s score'],
+    ['They have an embassy with you', '−2, or +1 at war', '', 'While it lasts'],
+    ['Allied with them against someone', '−2 per enemy', '', 'While it lasts'] ]],
+  ['Wars', [
+    ['You are at war with them', '+5', '', 'While it lasts', 'Good feeling is also ignored: the score can\'t go below 0'],
+    ['You have allies against them', '+10', '', 'While it lasts'],
+    ['Common enemy', '−3 per enemy, up to −15', '', 'While it lasts', 'More for units killed (−4), war damage (−6) and spying (−2) against that enemy. Only an embargo on their enemy: −2'] ]],
+  ['Situation', [
+    ['Different government', '+1, or +5 if they hate yours', '', 'While it lasts'],
+    ['Same government, and it is their favorite', '−5', '', 'While it lasts'],
+    ['Culture', '−1 if yours is above double theirs, +1 if below half', '', 'While it lasts'],
+    ['Same culture group', '−1', '', 'Always'],
+    ['They hold units of your nationality', '+1 each', '', 'While it lasts', 'Such as Workers they captured from you'],
+    ['Their nature', '−2 to +2', '', 'Always', 'Their aggression level and the difficulty'],
+    ['You are stronger than they are', 'Good feeling is halved', '', 'While it lasts', 'By the game\'s power ranking'] ]] ];
+function renderAttitudeGlossary () {
+  const el = dashEl, l = (textContent) => el ('td', { className: 'l', textContent });
+  for (const [group, rows] of ATTITUDE_GLOSSARY) {
+    const tb = el ('tbody', {}, [el ('tr', {}, [el ('th', { className: 'l', colSpan: 4, scope: 'rowgroup', textContent: group })])]);
+    for (const [event, them, others, long, note] of rows) tb.append (el ('tr', {}, [el ('td', { className: 'l' }, [el ('b', { textContent: event }), ...(note ? [el ('div', { className: 'whynote', textContent: note })] : [])]), l (them), l (others || '–'), l (long)]));
+    $('attglossarytable').append (tb);
+  }
+}
+$('attitudehelp').addEventListener ('click', () => { $('attitude').close (); openPanel ('diplomacy'); $('attglossary').open = true; $('attglossary').scrollIntoView (); });
 // One listener for the Diplomacy table and its copy on the Dashboard
 document.addEventListener ('click', (e) => { const td = e.target.closest && e.target.closest ('td[data-why]'); if (td) showAttitude (+td.dataset.why); });
 $('attitudeclose').addEventListener ('click', () => $('attitude').close ());
@@ -2749,6 +2807,7 @@ state.dashEdit = false;
 state.dashOpen = new Set (); // widgets whose options are unfolded
 function saveDash () { try { localStorage.setItem ('civ3viewer.dashboard', JSON.stringify (state.dash)); } catch (e) { /* ignore */ } }
 const dashEl = (tag, props = {}, kids = []) => { const e = Object.assign (document.createElement (tag), props); e.append (...kids); return e; };
+renderAttitudeGlossary ();
 // A copy of something another page drew: no ids, so none appear twice
 function copyOf (node) { const n = node.cloneNode (true); n.removeAttribute ('id'); for (const x of n.querySelectorAll ('[id]')) x.removeAttribute ('id'); return n; }
 
