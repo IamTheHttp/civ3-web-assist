@@ -38,11 +38,8 @@ civilizations; 1140 AD 59/59 (Republic 28/28, Democracy 29/29, Fascism 2/2).
   Prediction matches 49/49 cities (Maya save, all civilizations, all Republic). This confirms the per-enemy counters,
   the thresholds, the low formula, the sum and the size limit.
 - High (Democracy) and none (Fascism) checked on the 1140 AD save.
-- Not on the tested saves: Police Station, Universal Suffrage, the negative-points bonus (it isn't a
-  cause byte), the anarchy rule.
-- Happiness sum (not transcribed): luxury steps = (city luxury + specialist luxury) / RULE +176 (= 1), plus luxury
-  resources (Marketplace table 0,1,2,4,6,9,12,16,20,24,28,32 at 0x665868), minus war weariness; content steps from
-  buildings (BLDG +180 in the city, +176 in every city) and martial law. Istanbul (Ottomans) is 2 steps short with the
-  3 luxuries at CITY +132; an imported luxury would close it.
+- The negative-points bonus: 39/40 Maya cities with it have the predicted moods.
+- Not on the tested saves: Police Station, Universal Suffrage, the anarchy rule.
+- The full happiness sum: `happiness.md`.
 - CITY +132 reads as the city's resource bitmask (GOOD index bits; the same in all 42 Maya cities). Not confirmed.
   OpenCiv3's `LuxuryConnectedCount` / `Bits` (+76 / +80) are 0 in every city.

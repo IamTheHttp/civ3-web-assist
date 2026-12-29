@@ -16,4 +16,5 @@ and `docs/REVERSE_ENGINEERING.md`; the corruption rule is in `docs/CORRUPTION.md
 | [governments.md](governments.md) | The government what-if: what it changes and what it leaves out |
 | [rally-points.md](rally-points.md) | Why "continental" rally points disappear |
 | [war-weariness.md](war-weariness.md) | War weariness points, faces per city, what is checked |
+| [happiness.md](happiness.md) | Citizens' moods step by step, disorder, the largest city without specialists |
 | [not-built-yet.md](not-built-yet.md) | Ideas checked for feasibility but not built |

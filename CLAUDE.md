@@ -102,6 +102,9 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
   at most the size. CITY +152..+160 store unhappiness causes in % (+153 base, +154 war weariness): the formula matches
   **49/49** cities that have unhappy citizens (Maya save, all civs, all Republic) and **59/59** on the 1140 AD save
   (all civs: Republic low 28/28, Democracy high 29/29, Fascism none 2/2).
+- Citizens' moods (`docs/learnings/happiness.md`; exe 0x4BCFF0): stored happy / content / unhappy reproduced in 190/191 of the
+  player's cities on 5 saves, the game's unhappiness causes in 295/295 cities. Difficulty per player: LEAD +28. Disorder:
+  happy < unhappy (0x4BDFF0). Largest city without specialists = DIFF +68 content + content steps + luxury steps.
 - Trade (Diplomacy columns): the trade screen (exe 0x50FA60) lists a tech when one side knows it and the other can research it
   (0x561580: prerequisites TECH +88..+100 known, TECH +72 era ≤ the receiver's era LEAD +224) and TECH +104 lacks 0x80000
   (0x437F80; none in the default rules). No embassy needed (confirmed in-game). Luxuries: CITY +132 = bitmask of GOOD
@@ -181,8 +184,7 @@ Read `docs/learnings/README.md` first: workflow, player preferences, reverse-eng
 - The model assumes every city is connected to the capital by trade (not read from the save; otherwise distance × 5/4;
   mismatches show "~").
 
-- War weariness: Police Station (−size/4), Universal Suffrage (−1 per city) and the +size/4 content for an enemy that
-  declared war on you are read from the exe, not seen on a save.
+- War weariness: Police Station (−size/4) and Universal Suffrage (−1 per city) are read from the exe, not seen on a save.
 
 - Attitude doesn't count resource deals (−5, helper 0x55E8E0 reads Leader +5652). The save holds that table (see Trade
   above): per GOOD, 32 entries of 3 bytes, one per civ. Seen on the saves, not confirmed in-game: in civ X's row, entry j

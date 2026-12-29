@@ -76,6 +76,12 @@ const Civ3Parse = (() => {
 				reducesWarWeariness: ((b[e + 238] >> 6) & 1) !== 0, warWearinessWonder: ((b[e + 249] >> 3) & 1) !== 0,
 				// Production (+208, quarters: Factory 2 = +50%), power plant (+237 bit 5: counts only with its required
 				// building, and only the best one), made obsolete by (+224, a tech)
+				// Mood (GOG 0x4BD420): content faces in every city of the owner / in its city, unhappy faces in the same way;
+				// doubles the faces of a building (-1: none); +240 bit 2 great wonder, bit 4 'every city' means the other
+				// cities with one on the same continent; +237 bit 2 more luxury steps per resource (Marketplace)
+				contentAll: i32 (e + 176), contentHere: i32 (e + 180), unhappyAll: i32 (e + 184), unhappyHere: i32 (e + 188),
+				doublesMood: i32 (e + 132), greatWonder: (b[e + 240] & 4) !== 0, continentOnly: (b[e + 240] & 16) !== 0,
+				luxuryTrade: ((b[e + 237] >> 2) & 1) !== 0,
 				production: i32 (e + 208), powerPlant: ((b[e + 237] >> 5) & 1) !== 0, obsoleteBy: i32 (e + 224),
 				foodWater: (b[e + 239] & 1) !== 0, shieldsWater: ((b[e + 238] >> 7) & 1) !== 0, commerceWater: ((b[e + 239] >> 1) & 1) !== 0 })),
 			// TERR: name after a bitmap of possible resources (one bit each, rounded up to bytes)
@@ -119,7 +125,9 @@ const Civ3Parse = (() => {
 				// Unit support: free units (-1: no unit costs), free units per town / city / metropolis, gold per further unit
 				freeUnits: f (540), freePerSize: [f (544), f (548), f (552)], unitCost: f (556),
 				// War weariness level (+560): 0 none, 1 low, 2 high
-				warWeariness: f (560) ?? 0 }; }),
+				warWeariness: f (560) ?? 0,
+				// Military units in a city that each make one unhappy citizen content (memory +428)
+				policeLimit: f (508) ?? 0 }; }),
 			// +92 / +96: free units for an AI player, and more per city (GOG 0x55D310)
 			difficulties: diff.map ((e) => ({ name: readAscii (b, e + 4, 64), contentCitizens: i32 (e + 68), costFactor: i32 (e + 104),
 				aiFreeUnits: i32 (e + 92), aiFreeUnitsPerCity: i32 (e + 96), flipUnitWeight: i32 (e + 120), optimalPercent: i32 (e + 108), corruptionPercent: i32 (e + 116) })),
@@ -130,6 +138,8 @@ const Civ3Parse = (() => {
 		if (rule) {
 			const t = i32 (rule[0] + 288), c = i32 (rule[0] + 292);
 			if (t > 0 && c > t && c < 1000) { r.maxTown = t; r.maxCity = c; }
+			// Mood: turns of unhappiness per drafted / hurried citizen, luxury a face costs
+			r.mood = { draftTurns: i32 (rule[0] + 164), luxuryPerFace: i32 (rule[0] + 176), hurryTurns: i32 (rule[0] + 248) };
 			// Research (OpenCiv3 Rule.cs): after the spaceship parts (one int each) and the culture level names (64 bytes each)
 			const cult = rule[0] + 264 + 4 * i32 (rule[0] + 100), after = cult + 4 + 64 * i32 (cult);
 			if (after > cult && after + 24 <= rule[0] + 4 + i32 (rule[0])) r.research = { futureCost: i32 (after + 8), maxTurns: i32 (after + 16), minTurns: i32 (after + 20) };
@@ -198,6 +208,21 @@ const Civ3Parse = (() => {
 		}
 		unhappy = Math.min (size, Math.max (0, unhappy - police * tdiv (size, 4) - suffrage));
 		return { unhappy, bonus: Math.min (size, bonus) };
+	}
+	// Luxury steps by the number of luxury resources, with a Marketplace-type building (GOG table 0x665868)
+	const LUXURY_STEPS = [0, 1, 2, 4, 6, 9, 12, 16, 20, 24, 28, 32];
+	// Turns C content steps and L luxury steps into moods (GOG 0x4BCFF0). born: the citizens content by difficulty. A
+	// content step turns 1 unhappy citizen content. Luxury steps make the content citizens happy first (1 step each), then
+	// the unhappy ones (2 steps each); an odd last step makes 1 unhappy citizen content. Negative steps go the other way.
+	function moodsOf (working, born, C, L) {
+		const m = [0, Math.min (born, working), Math.max (0, working - born)]; // happy, content, unhappy
+		const move = (k, from, to) => { const n = Math.min (k, m[from]); m[from] -= n; m[to] += n; return n; };
+		const luxury = (k, from, to) => { const a = move (k, 1, to), h = move (tdiv (k - a, 2), from, to); if (k > a + 2 * h) move (1, from, 1); };
+		if (L >= 0 && C <= 0) { if (L > -C) { L += C; C = 0; } else { C += L; L = 0; } luxury (L, 2, 0); move (-C, 0, 1); }
+		else if (L <= 0 && C >= 0) { if (C > -L) { C += L; L = 0; } else { L += C; C = 0; } luxury (-L, 0, 2); move (C, 2, 1); }
+		else if (L > 0) { move (C, 2, 1); luxury (L, 2, 0); }
+		else { move (-C, 0, 1); luxury (-L, 0, 2); }
+		return { happy: m[0], content: m[1], unhappy: m[2] };
 	}
 	// police: what police-type specialists take off (the city's own unless given)
 	function corruptedYield (m, city, ni, Y, isWaste, police = city.police || 0) {
@@ -1179,6 +1204,117 @@ const Civ3Parse = (() => {
 				}
 				result.warWeariness = { level, government: gov ? gov.name : '?', checked, match, suffrage: suffrageCount };
 				diag.push (`War weariness (${gov ? gov.name : '?'}, level ${level}): the formula matches the game's unhappiness causes in ${match}/${checked} cities (the others have no unhappy citizen or another cause)`);
+			}
+			// Citizens' moods (GOG City_recompute_happiness 0x4BCFF0): the sums of content steps C and luxury steps L of a
+			// city, and what they do to its citizens (moodsOf). Checked against the stored moods of every civilization's cities.
+			result.mood = null;
+			if (rules.mood && rules.mood.luxuryPerFace > 0) {
+				const all = [], lists = {}; // every city; per player: its cities
+				for (const off of findAll (b, 'CITY', gameOff)) {
+					const n = i32 (off + 4) === 136 ? i32 (off + 552) : -1;
+					if (n < 0 || n > 255 || off + CITY_FIXED + n * CTZN_SIZE > b.length) continue;
+					const x = { id: i32 (off + 8), x: i16 (off + 12), y: i16 (off + 14), owner: u8 (off + 16), size: n, moods: [0, 0, 0, 0, 0], races: {},
+						mask: i32 (off + 132), luxury: i32 (off + 516), specialistLuxury: i32 (off + 528), disorder: (b[off + 24] & 1) !== 0,
+						drafted: i32 (off + 88), propaganda: i32 (off + 352), hurried: i32 (off + 356), causes: Array.from (b.subarray (off + 152, off + 161)), buildings: new Set () };
+					for (let k = 0; k < n; k++) {
+						const c = off + CITY_FIXED + k * CTZN_SIZE, t = i32 (c + 272), r = i32 (c + 296);
+						if (t >= 0 && t <= 4) x.moods[t]++;
+						if (t !== 3) x.races[r] = (x.races[r] || 0) + 1;
+					}
+					const binf = off + CITY_FIXED + n * CTZN_SIZE, m = i32 (binf + 8), bitm = binf + 12 + 12 * m;
+					if (readAscii (b, binf, 4) === 'BINF' && m >= 0 && m < 1024 && readAscii (b, bitm, 4) === 'BITM')
+						for (let k = 0; k < Math.min (256, m); k++) if ((b[bitm + 8 + (k >> 3)] >> (k & 7)) & 1) x.buildings.add (k);
+					all.push (x); (lists[x.owner] = lists[x.owner] || []).push (x);
+				}
+				const military = {}; // units with attack or defence on each tile (GOG count_units_at, filter 4)
+				for (const u of findAll (b, 'UNIT', gameOff)) if (i32 (u + 4) === 472) {
+					const t = rules.units[i32 (u + 40)];
+					if (t && (t.attack > 0 || t.defence > 0)) { const key = i32 (u + 12) + ',' + i32 (u + 16); military[key] = (military[key] || 0) + 1; }
+				}
+				const raceOf = {}, alive = i32 (gameOff + 84); for (const p in leadOf) raceOf[p] = i32 (leadOf[p] + 12);
+				const bornOf = (p) => (rules.difficulties[i32 (leadOf[p] + 28)] || rules.difficulties[result.difficultyId] || {}).contentCitizens || 0; // each player's own difficulty
+				const continent = (x) => { const o = mapTiles ? mapTiles.tile (x.x, x.y) : -1; return o < 0 ? 0 : i16 (o + 34); };
+				// Luxuries in a city: the civ's own and imported ones (its trade table) with a route to the capital, else the city's own
+				const luxuriesIn = (x) => {
+					const t = tableOf (x.owner), out = [];
+					const from = (k, own) => { for (let j = 0; j < 32; j++) if ((j === x.owner) === own && b[t.rows + 96 * k + 3 * j] && b[t.rows + 96 * k + 3 * j + 1]) return true; return false; };
+					const has = (k) => ((x.mask >>> k) & 1) === 1;
+					const linked = !! t && ! rules.goods.some ((g, k) => g.type === 1 && from (k, true) && ! has (k));
+					rules.goods.forEach ((g, k) => { if (g.type === 1 && (has (k) || (linked && from (k, false)))) out.push ({ name: g.name, imported: ! has (k) }); });
+					return out;
+				};
+				// The steps of a city of 'size' citizens. gov: a government to try; set: its buildings; luxury: its luxury from the
+				// slider and from specialists; units: its military units
+				const sums = (x, size, { gov, set = x.buildings, luxury, units, resisters = 0 }) => {
+					const p = x.owner, lo = leadOf[p], known = knownBy (p), g = rules.governments[gov] || {}, mates = (lists[p] || []).filter ((y) => y !== x);
+					const works = (bd) => ! obsoleteFor (bd, known) && (bd.government < 0 || bd.government === gov);
+					const ownedWonder = (k) => rules.buildings[k].greatWonder && (set.has (k) || mates.some ((y) => y.buildings.has (k)));
+					const doubled = new Set (); rules.buildings.forEach ((bd, k) => { if (bd.greatWonder && bd.doublesMood >= 0 && works (bd) && ownedWonder (k)) doubled.add (bd.doublesMood); });
+					const buildings = []; let police = 0, suffrage = 0, table = false;
+					rules.buildings.forEach ((bd, k) => {
+						const here = set.has (k), current = ! obsoleteFor (bd, known);
+						if (here && current && bd.reducesWarWeariness) police++;
+						if (here && bd.luxuryTrade && current) table = true;
+						if (bd.warWearinessWonder && current && ownedWonder (k)) suffrage++;
+						if (! (bd.contentAll || bd.contentHere || bd.unhappyAll || bd.unhappyHere) || (bd.greatWonder && ! works (bd))) return;
+						const f = doubled.has (k) ? 2 : 1;
+						const others = bd.continentOnly ? mates.filter ((y) => y.buildings.has (k) && continent (y) === continent (x)).length
+						                                : mates.filter ((y) => y.buildings.has (k)).length + (here && ! current ? 1 : 0);
+						const C = f * ((here && current ? Math.max (0, bd.contentHere) : 0) + others * Math.max (0, bd.contentAll));
+						const L = f * ((here && current ? Math.max (0, bd.unhappyHere) : 0) + others * Math.max (0, bd.unhappyAll));
+						if (C || L) buildings.push ({ name: bd.name, content: C, unhappy: L });
+					});
+					const points = []; let atWarHere = 0;
+					for (const q in leadOf) if (+q && ((alive >>> +q) & 1) && b[lo + 3356 + +q]) {
+						points.push (i32 (lo + 3228 + 4 * +q));
+						if (raceOf[q] !== raceOf[p]) atWarHere += x.races[raceOf[q]] || 0;
+					}
+					const luxuries = luxuriesIn (x), n = Math.min (11, luxuries.length), per = (turns, by) => turns > 0 && by > 0 ? tdiv (turns - 1, by) + 1 : 0;
+					const r = { born: bornOf (p), buildings, luxuries, table, units: resisters ? 0 : Math.max (0, Math.min (units, g.policeLimit || 0)),
+						luxurySteps: table ? LUXURY_STEPS[n] : n, sliderSteps: tdiv (luxury, rules.mood.luxuryPerFace),
+						war: { level: g.warWeariness || 0, points, police, suffrage },
+						drafted: per (x.drafted, rules.mood.draftTurns), hurried: per (x.hurried, rules.mood.hurryTurns), propaganda: x.propaganda, atWarHere };
+					return atSize (r, size);
+				};
+				// The same steps with another number of citizens: only the war terms depend on it. declared: count the content
+				// citizens for enemies that declared war
+				const atSize = (r, size, declared = true) => {
+					const w = r.war, ww = warWearinessCity (w.level, w.points, size, w.police, w.suffrage), sum = (f) => r.buildings.reduce ((s, y) => s + y[f], 0);
+					const o = { ...r, warWeariness: ww.unhappy, declared: declared ? ww.bonus : 0 };
+					o.C = o.units + o.declared + sum ('content');
+					o.L = o.luxurySteps + o.sliderSteps - o.warWeariness - o.drafted - o.hurried - o.propaganda - o.atWarHere - sum ('unhappy');
+					return o;
+				};
+				const byId = {}, score = { yours: 0, others: 0, yoursOf: 0, othersOf: 0 };
+				for (const x of all) {
+					if (leadOf[x.owner] === undefined || ! x.owner) continue;
+					byId[x.id] = x; x.units = military[x.x + ',' + x.y] || 0;
+					const s = sums (x, x.size, { gov: i32 (leadOf[x.owner] + 140), luxury: x.luxury + x.specialistLuxury, units: x.units, resisters: x.moods[3] });
+					const m = moodsOf (x.moods[0] + x.moods[1] + x.moods[2], s.born, s.C, s.L), who = x.owner === player ? 'yours' : 'others';
+					x.match = m.happy === x.moods[0] && m.content === x.moods[1] && m.unhappy === x.moods[2]; x.sums = s; x.predicted = m;
+					score[who + 'Of']++; if (x.match) score[who]++;
+				}
+				// The most citizens your city holds without disorder (GOG 0x4BDFF0: happy < unhappy, checked once a turn) and
+				// without specialists, resisters and the content citizens for enemies that declared war, which end with the war.
+				// { size, sums (the steps at that size), withDeclared: the size with those }
+				const most = (c, { gov = government, set, luxury = c.luxury } = {}) => {
+					const x = byId[c.id]; if (! x) return null;
+					const base = sums (x, 1, { gov, set, luxury: Math.max (0, luxury), units: x.units });
+					const top = (declared) => {
+						let best = { size: 0, sums: atSize (base, 1, declared) };
+						for (let n = 1; n <= 100; n++) {
+							const s = atSize (base, n, declared), m = moodsOf (n, s.born, s.C, s.L);
+							if (m.unhappy > m.happy) break;
+							best = { size: n, sums: s };
+						}
+						return best;
+					};
+					return { ...top (false), withDeclared: top (true).size };
+				};
+				// Your city as the save has it: its steps, whether the rule gives the stored moods, the game's cause shares in %
+				const now = (c) => { const x = byId[c.id]; return x ? { sums: x.sums, match: x.match, causes: x.causes } : null; };
+				result.mood = { most, now, score, cities: all };
+				diag.push (`Moods: happy, content and unhappy citizens reproduced in ${score.yours}/${score.yoursOf} of your cities and ${score.others}/${score.othersOf} of the others`);
 			}
 			// Culture flip chance per turn, transcribed from the game (GOG 0x4B28D0, run for each city every turn). For each
 			// other living civ k: P = its citizens in the city (twice for a citizen flagged at CTZN +8) + its tiles among the

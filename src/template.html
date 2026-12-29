@@ -447,6 +447,8 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>▾ Filter</dt><dd>On each column, as in a spreadsheet: sort, a condition (greater than, between, contains…) or tick the values to keep. A blue ▾ marks a filtered column. Filters and sorting use the real numbers, so a what-if tick never hides or moves a city; each view keeps its own filters.</dd>
         <dt>Building columns</dt><dd>One column per building of your game's rules that reduces corruption or adds science, gold, luxury or shields, with a short name such as <b>CH</b> (Courthouse) or <b>Lib</b> (Library). Ticked: the city has it. Tick a box to try a building (a city counts only its best power plant). In <b>Columns…</b>, a group (Science, Production…) takes every such building. Changed numbers show <i>now → then</i>; an amber outline marks a tick that isn't real. A blue outline and tag (such as <b>4t</b>) mark the building the city builds now, with the turns left. Buildings made obsolete by a tech you know aren't shown.</dd>
         <dt>The gain next to a tick</dt><dd>What one building would gain the city per turn, after upkeep. The colour is the gain in gold a turn, by the worth of a shield, food, gold, science and luxury set in Settings (default a shield or food = 4 gold): <span class="green">green</span> above 10, <span class="amber">amber</span> 5–10, grey 0–5, <span class="red">red</span> a loss. Point at a cell for the cost and the turns to pay it back. The columns sort largest gain first. A building that needs a tech you don't know shows the tech instead (Settings can show it anyway). Set the limits, the worths and icons or words in Settings.</dd>
+        <dt>Max citizens</dt><dd>The most citizens a city holds without disorder and without specialists: the content ones of your difficulty, plus 1 for each content face (buildings, military units) and each luxury step (resources, slider), minus war weariness and other causes. Food and the Aqueduct and Hospital limits are separate. It follows your ticks, <b>Try slider</b> and <b>Try government</b>. Red: more citizens than that; amber: full.</dd>
+        <dt>Unhappy causes</dt><dd>What makes citizens unhappy before anything calms them. Point at it, or at Unhappy, for both sides. The <b>Happiness</b> view shows these columns.</dd>
         <dt>To specialist</dt><dd>Workers that make more as a specialist. What a tile brings in shrinks through corruption, waste, your slider and rounding; a specialist's output skips all of these. Example: <code>1 Scientist: +3 sci</code>. Point at it to see which tiles to free and what each one really brings. Net food never goes below 0; food counts nothing where the size limit wastes it, else its worth in Settings. In the city screen, click the tile, then click the new specialist until it is the right type.</dd>
         <dt>Tier</dt><dd>Pick a tier to fix it for that city; <i>(auto)</i> follows corruption.</dd>
         <dt>Attention</dt><dd><span class="amber">Amber</span>: missing. <span class="green">Green</span>: being built now.</dd>
@@ -713,7 +715,13 @@ const BASE_COLUMNS = [
     title: 'Buildings missing for the city\'s tier (see Tiers); green: in production now. Sorts the cities with the most missing first' },
   { key: 'happy', sec: 'mood', label: 'Happy', title: 'Happy citizens', val: (c) => c.happy },
   { key: 'content', sec: 'mood', label: 'Content', title: 'Content citizens', val: (c) => c.content },
-  { key: 'unhappy', sec: 'mood', label: 'Unhappy', title: 'Unhappy citizens', val: (c) => c.unhappy, cls: (c) => c.unhappy > c.happy ? 'red' : (c.unhappy ? 'amber' : '') },
+  { key: 'unhappy', sec: 'mood', label: 'Unhappy', title: 'Unhappy citizens', val: (c) => c.unhappy, cls: (c) => c.unhappy > c.happy ? 'red' : (c.unhappy ? 'amber' : ''), tip: (c) => unhappyTip (c) },
+  { key: 'unhappyWhy', sec: 'mood', label: 'Unhappy causes', l: true, title: 'What makes citizens unhappy, before buildings, units and luxuries calm them. Point at it for both sides. Sorts the largest sum first',
+    val: (c) => sumOf (unhappyCauses (c)), show: (c) => causesText (c), cls: (c) => unhappyCauses (c).length > 1 ? 'amber' : 'dim', tip: (c) => unhappyTip (c), firstDir: -1 },
+  { key: 'maxSize', sec: 'mood', label: 'Max citizens', title: 'The most citizens the city holds without disorder and without specialists. Food and the Aqueduct and Hospital limits are not counted. Point at it for the sum',
+    val: (c) => { const m = mostNow (c); return m ? m.size : 0; },
+    show: (c) => { const m = mostNow (c), r = state.result.mood && state.result.mood.most (c); return m ? (state.result.mood.now (c).match ? '' : '~') + arrow (r.size, m.size) : '–'; },
+    cls: (c) => { const m = mostNow (c); return ! m ? 'dim' : c.size > m.size ? 'red' : c.size === m.size ? 'amber' : ''; }, tip: (c) => mostTip (c) },
   { key: 'resisters', sec: 'mood', label: 'Resist', title: 'Citizens resisting your rule', val: (c) => c.resisters, cls: (c) => c.resisters ? 'red' : 'dim' },
   { key: 'spec', sec: 'mood', label: 'Spec', val: (c) => c.entertainers + c.scientists + c.taxmen,
     show: (c) => (c.entertainers + c.scientists + c.taxmen) ? `${c.entertainers}/${c.scientists}/${c.taxmen}` : '0',
@@ -778,6 +786,7 @@ const DEFAULT_VIEWS = [
   { name: 'Net production', columns: ['name', 'foodRaw', 'foodNet', 'shields', 'wastePct', 'netShields', 'commerce', 'corruptionPct', 'netCommerce', 'gold', 'science'] },
   { name: 'Culture', columns: ['name', 'cultureTotal', 'culture', 'flip'] },
   { name: 'Specialists', columns: ['name', 'size', 'spec', 'foodNet', 'corruptionPct', 'wastePct', 'toSpecialist'] },
+  { name: 'Happiness', columns: ['name', 'size', 'maxSize', 'happy', 'content', 'unhappy', 'unhappyWhy', 'spec', 'luxury'] },
   { name: 'All columns', columns: null },
 ];
 function loadViews () {
@@ -1284,6 +1293,52 @@ function lossTip (c, waste) {
   lines.push (x.scaled > x.capLost ? `Cap applied: at most ${cap}% = ${x.capLost} (90%, −10% per reducer, −70% with a Forbidden Palace-type wonder here)` : `Cap: ${cap}% = ${x.capLost}, not reached`);
   if (c.modelOff) lines.push ('~ The rule doesn\'t match the game here: the city may have no trade route to the capital');
   return lines.join ('\n');
+}
+// ---------- citizens' moods ----------
+const sumOf = (list) => list.reduce ((s, [, n]) => s + n, 0);
+// What makes the city's citizens unhappy now: [name, faces, short name]
+function unhappyCauses (c) {
+  const w = state.result.mood && state.result.mood.now (c); if (! w) return [];
+  const s = w.sums, free = c.size - c.specialists - c.resisters;
+  return [[`Crowding: ${free} working citizens, the first ${s.born} are content (${difficultyName ()})`, Math.max (0, free - s.born), 'crowding'],
+          ['War weariness', s.warWeariness, 'war weariness'], ['Drafted citizens', s.drafted, 'draft'],
+          ['Hurried production (citizens used up)', s.hurried, 'hurrying'], ['Citizens of a civilization you are at war with', s.atWarHere, 'enemy citizens'],
+          ['Propaganda', s.propaganda, 'propaganda'], ...s.buildings.filter ((b) => b.unhappy).map ((b) => [b.name, b.unhappy, b.name])].filter (([, n]) => n > 0);
+}
+function difficultyName () { const r = state.result; return ((r.rules.difficulties || [])[r.difficultyId] || {}).name || 'your difficulty'; }
+function causesText (c) { return unhappyCauses (c).map (([, n, short]) => `${n} ${short}`).join (' · ') || '–'; }
+// What calms them, in steps: buildings and units first, then luxuries
+function calmers (s, coins) {
+  return [...s.buildings.filter ((b) => b.content).map ((b) => [b.name, b.content]), ['Military units', s.units],
+          [`Luxury resources (${s.luxuries.map ((l) => l.name + (l.imported ? ', imported' : '')).join ('; ')}${s.table ? `; ${s.luxuries.length} give ${s.luxurySteps} with a Marketplace` : ''})`, s.luxurySteps],
+          [coins, s.sliderSteps], ['Enemies that declared war on you', s.declared]].filter (([, n]) => n > 0);
+}
+function unhappyTip (c) {
+  const w = state.result.mood && state.result.mood.now (c); if (! w) return '';
+  const bad = unhappyCauses (c), good = calmers (w.sums, 'Luxury slider and Entertainers');
+  return [`Now: ${c.happy} happy, ${c.content} content, ${c.unhappy} unhappy`,
+    `Causes of unhappiness: ${sumOf (bad)}`, ...bad.map (([name, n]) => `−${n}  ${name}`),
+    `What calms them: ${sumOf (good)}`, ...good.map (([name, n]) => `+${n}  ${name}`),
+    'Buildings and units: 1 unhappy citizen content each. Luxury: 1 step makes a content citizen happy, then 2 steps an unhappy one. War weariness and the causes after it cancel luxury steps first.',
+    ...(w.match ? [] : ['~ The rule gives other numbers than the save here'])].join ('\n');
+}
+// The most citizens without disorder, with your ticks, tried slider and tried government
+function mostNow (c) {
+  const m = state.result && state.result.mood; if (! m) return null;
+  const w = wi (c);
+  return m.most (c, { set: w.set, luxury: w.luxury, gov: triedGov () ?? state.result.government });
+}
+function mostTip (c) {
+  const m = mostNow (c); if (! m) return '';
+  const s = m.sums, room = m.size - c.size, minus = [['War weariness at that size', s.warWeariness], ['Drafted citizens', s.drafted], ['Hurried production', s.hurried],
+    ['Citizens of a civilization you are at war with', s.atWarHere], ['Propaganda', s.propaganda], ...s.buildings.map ((b) => [b.name, b.unhappy])].filter (([, n]) => n > 0);
+  return [`Up to ${m.size}${m.size === 100 ? ' or more' : ''} citizens without disorder and without specialists. Now ${c.size}: ` + (room > 0 ? `room for ${room} more` : room ? `${-room} too many` : 'full'),
+    `+${s.born}  Content from the start (${difficultyName ()})`, ...calmers (s, 'Luxury slider').map (([name, n]) => `+${n}  ${name}`), ...minus.map (([name, n]) => `−${n}  ${name}`),
+    'Each step holds one more citizen: disorder starts when more are unhappy than happy.',
+    ...(m.size < 100 && s.born + s.C + s.L > m.size ? [`One citizen more also adds war weariness, so the city stops at ${m.size}`] : []),
+    ...(m.withDeclared > m.size ? [`Now ${m.withDeclared === 100 ? '100 or more' : m.withDeclared}: enemies that declared war on you make a quarter of the city content each, until peace`] : []),
+    'Not counted: food, the Aqueduct and Hospital limits, luxury from the extra citizens\' tiles',
+    ...(state.result.mood.now (c).match ? [] : ['~ The rule gives other moods than the save here'])].join ('\n');
 }
 function arrow (now, then, unit = '') { return now === then ? `${now}${unit}` : `${now}${unit} → ${then}${unit}`; }
 function wiCls (c, key, higherIsBetter) { const e = wi (c); if (e[key] === c[key]) return ''; const up = e[key] > c[key]; return ((up === !! higherIsBetter) ? 'better' : 'worse') + ' changed'; }

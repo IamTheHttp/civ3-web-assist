@@ -10,6 +10,7 @@ and shows all your cities in sortable, customizable views:
 - A "Try slider" what-if: judge Library, Marketplace and the other buildings at another science/gold/luxury split.
 - History of your empire per turn, with an optional comparison line: AI average, the strongest AI, or one civilization
   (adjusted for difficulty).
+- The most citizens each city holds without disorder and without specialists, and what makes citizens unhappy.
 - Workers that would make more as specialists, after corruption, waste, slider and rounding, with the tiles to free.
 - A "Try government" what-if and a Governments panel: your empire's tiles, corruption, waste, upkeep, unit support and net gold under each government.
 - A Build planner: for one unit type, the turns per unit in each city, the shields lost per unit (the game keeps no extra shields), the shields that save a turn, and the units all cities complete in a number of turns.
