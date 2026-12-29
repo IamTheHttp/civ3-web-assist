@@ -27,11 +27,18 @@
     The FlavorRelationType setting (default 4) leaves the score unchanged.
 - **Words** (mood, 0x440AD0), t = (map W+H)/20 (10 on 100×100): below −t Gracious, −t..−1 Polite, 0 Cautious, 1..t Annoyed,
   above t Furious. Trades (`Leader_consider_trade`) and demands (`Leader_would_yield_to_demand`) use the mood.
-- **Memory fields** (meanings from the code that writes them; inferred): m0 war declarations (`Leader_declare_war`), m1
-  deals cancelled early (0x5008B9, `Leader_apply_trade`), m2 separate peace while allied (`Leader_make_peace`), m3 war
-  declared with a treaty in force, m5 units killed (`Unit_attack_tile`), m9 gifts, m11/m12 pillage, m13/m14 war damage
-  (0x5631B0: bombard, combat, nukes, pillage; a captured city +16; m14 is this turn's), m16 cities razed (+1 per razed
-  city, 0x563370), m6–m10/m18 diplomacy screen, m15 capture popup (subtracted; unknown).
+- **Memory fields** (meanings from the code that writes them and C3X's `Reputation` struct; not confirmed in-game): m0 war
+  declarations (`Leader_declare_war`), m1 deals cancelled early (0x5008B9, `Leader_apply_trade`; a cut trade route blames
+  the seller, 0x503B09), m2 separate peace while allied (`Leader_make_peace`), m3 war declared with a treaty in force, m4
+  caught spying (`caught_spy`), m5 units killed (`Unit_attack_tile`), m6 tribute demanded (`tribute`, 0x507AF4), m7 their
+  demand accepted (0x5086BD, followed by the message DM_AI_ACCEPT_TRIBUTE), m8 their demand refused (0x508784, followed by
+  the roll to declare war), m9 gifts, m10 deals made (both sides, 0x5172A9), m11 nuclear attack on them, m12 on another civ
+  they aren't at war with (0x5B3D10), m13/m14 war damage (0x5631B0: bombard, combat, nukes, pillage; a captured city +16;
+  m14 is this turn's), m15 a city they could lose left to them (popup in `Leader_capture_city`), m16 cities whose largest
+  foreign group was their people destroyed (razed 0x563370, disbanded 0x4EA999, 0x4B8E8B), m17 their citizens or units
+  of their nationality lost in the player's hands (`City_remove_population`, `Unit_despawn`), m18 told to leave or face war
+  (0x438370, 0x508502, message DM_AI_BORDER_WAR).
+- The viewer lists each part with its details: `players[].attitude.reasons` = [text, points, { note, fades, by }].
 - **Decay** (AI begin_turn 0x446C68): each turn, a field above 0 loses 1 with chance 1/N: m0 128, m1 256, m2 512, m3 512,
   m4 32, m5 4, m6 64, m7 32, m8 32, m10 16, m11 1024, m12 256, m13 2, m15 1024, m16 1024, m17 128, m18 32; m9 −10 a turn
   while above 10; m14 reset to 0. At peace m13 and m14 are halved. On a 540-turn game, N ≥ 128 is permanent in practice.

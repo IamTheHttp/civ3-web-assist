@@ -194,9 +194,9 @@ body.page-open #citiespage { display: none; }
 .toast .acts button { padding: 2px 7px; font-size: 12px; }
 .toast button.city { all: unset; cursor: pointer; color: var(--accent); }
 .toast button.city:hover, .toast button.city:focus-visible { text-decoration: underline; }
-dialog#alertsettings { width: min(680px, calc(100vw - 32px)); max-height: 86vh; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+dialog#alertsettings, dialog#attitude { width: min(680px, calc(100vw - 32px)); max-height: 86vh; padding: 0; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); color: var(--ink); }
-dialog#alertsettings::backdrop { background: rgba(0, 0, 0, .45); }
+dialog#alertsettings::backdrop, dialog#attitude::backdrop { background: rgba(0, 0, 0, .45); }
 #alertsetbody { padding: 4px 16px 16px; }
 .asgroup h3 { font-size: 12px; color: var(--gold); text-transform: uppercase; letter-spacing: .4px; margin: 14px 0 4px; }
 .asrow { display: grid; grid-template-columns: 210px 86px 1fr; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
@@ -311,6 +311,16 @@ td.noroute { text-decoration: line-through; }
 #resbox table.diplo td.wrap { max-width: 42em; }
 #resgroup { margin-left: 10px; vertical-align: middle; text-transform: none; letter-spacing: 0; font-weight: 400; }
 .wwhead { font-size: 12px; font-weight: 600; color: var(--gold); margin: 18px 0 0; text-transform: uppercase; letter-spacing: .4px; }
+#attitudebody { padding: 4px 16px 16px; }
+table.why { width: 100%; }
+table.why td { white-space: normal; vertical-align: top; }
+table.why td:last-child { min-width: 9em; }
+.whynote { color: var(--muted); }
+.whyciv { padding-left: 12px; }
+.whyciv span { font-weight: 600; }
+td[data-why] { cursor: pointer; }
+button.why { all: unset; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+button.why:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 table.diplo tr.wwtotal td { font-weight: 600; border-top: 2px solid var(--line); }
 .histlegend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink); font-size: 12.5px; }
 .histkey { display: inline-flex; align-items: center; gap: 6px; }
@@ -389,6 +399,10 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
   </nav>
 <main>
 
+  <dialog id="attitude" aria-labelledby="attitudetitle">
+    <div class="helphead"><h2 id="attitudetitle"></h2><button id="attitudeclose" type="button">Close</button></div>
+    <div id="attitudebody"></div>
+  </dialog>
   <dialog id="alertsettings" aria-labelledby="alertsettitle">
     <div class="helphead"><h2 id="alertsettitle">Alert settings</h2><button id="alertsetclose" type="button">Close</button></div>
     <div class="helpbody" id="alertsetbody"></div>
@@ -445,7 +459,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
         <dt>Milestones</dt><dd>Targets to reach by a turn, per game: ✓ met, in progress, or ✗ missed. Edit, add or delete them; the defaults are only starting points. In History, ⚑ marks a deadline and ◆ a target.</dd>
         <dt>History</dt><dd>Each save you open stores its turn. Pick a chart and a city; the dashed line is the turn you have loaded. <b>Add saves…</b> adds older saves at once.</dd>
         <dt>Governments</dt><dd>Your empire's totals under each government, with your slider (or the tried one). Click a row to try it in the table. Click a column name to sort; click again to reverse.</dd>
-        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons, such as your war declarations on them), government, cities, culture (total, per turn, and against yours), war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
+        <dt>Diplomacy</dt><dd>Civilizations you've met: their attitude toward you (point at it for the reasons; click it to see which civilizations are behind them and how long each lasts), government, cities, culture (total, per turn, and against yours), war, embassy, right of passage, your allies against them, alliances against you, the techs and luxuries each side can trade, their treasury and the most gold per turn they pay in a deal. Below: who has each luxury and strategic resource, by resource or by civilization (the number: sources left after exports; "(import)": by a deal); then your war weariness points with each enemy and what they do to a city of size 12. Click a column name to sort; click again to reverse. <b>Trade route</b>: whether the capitals are linked by road, air or sea, by the game's own rule; without one, luxuries and resources are struck through, because they can't be traded now.</dd>
         <dt>Alerts</dt><dd>Cities and civilizations that need a look: disorder, starving, growth blocked or not growing, food wasted at the size limit (more than you set, also while you wait for the tech), entertainers, unimproved worked tiles, workers better off as specialists, resisters, culture flip risk, AI with gold, techs you can buy or sell (civilizations you aren't at war with), and cities where a Courthouse, Marketplace or Bank adds at least the commerce (or shields) a turn you set; a Courthouse also when it cuts the city's corruption by the percentage you set. One row (or bubble: see Table / Bubbles) per city, red or yellow by severity. ✕ dismisses one until its cause goes away and comes back; Ignore hides it for some turns. Click a column title to sort; search and the lists filter (Tier: the city tiers set under Tiers). <b>Alert settings…</b>: which kinds show, their severity and thresholds.</dd>
         <dt>Diagnostics</dt><dd>What the page read from your files. <b>Download debug report</b> if something looks wrong.</dd>
       </dl>
@@ -567,7 +581,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
   <section id="diplomacy" hidden>
     <div class="diplowrap"><table class="diplo sortable" id="diplotable"><thead><tr>
       <th class="l">Civilization</th>
-      <th class="l" title="How they feel about you, by the game's own rule (lower score is better). Point at a value for the reasons">Attitude</th>
+      <th class="l" title="How they feel about you, by the game's own rule (lower score is better). Point at a value for the reasons, click it for details">Attitude</th>
       <th class="l">Government</th><th>Cities</th>
       <th title="Their total culture">Culture</th>
       <th title="Culture all their cities make each turn. Amber: more than yours. Point at a value for yours">Culture per turn</th>
@@ -586,7 +600,7 @@ try { const t = localStorage.getItem ('civ3viewer.theme'); if (t === 'light' || 
       <th title="Gold in their treasury: the most they can pay at once">Treasury</th>
       <th title="The most gold per turn they agree to pay in a deal: their net gold per turn − their cities − 1. Point at a value for the parts">Most gold per turn</th>
     </tr></thead><tbody id="diplorows"></tbody></table></div>
-    <p class="histnote"><s>Struck through</s>: no trade route, so the resource can't be traded now. Attitude: worked out with the game's own rule (the save doesn't store it); point at it for the reasons. Treaties count every turn; gifts fade within a few turns; war declarations, broken deals and razed cities stay for most of the game. Only civilizations you have met are listed.</p>
+    <p class="histnote"><s>Struck through</s>: no trade route, so the resource can't be traded now. Attitude: worked out with the game's own rule (the save doesn't store it); point at it for the reasons, click it for who and how long. Treaties count every turn; gifts fade within a few turns; war declarations, broken deals and razed cities stay for most of the game. Only civilizations you have met are listed.</p>
     <div id="resbox" hidden>
       <h3 class="wwhead">Who has each resource <span class="seg" role="group" aria-label="Group by" id="resgroup">
         <button type="button" data-group="resource">By resource</button><button type="button" data-group="civ">By civilization</button></span></h3>
@@ -1003,14 +1017,14 @@ const Civ3Parse = (() => {
 	}
 	// police: what police-type specialists take off (the city's own unless given)
 	function corruptedYield (m, city, ni, Y, isWaste, police = city.police || 0) {
-		const none = { lost: 0, D: 0, rankNum: 0, nopt: 1, NiTotal: ni, capLost: 0 };
+		const none = { lost: 0, D: 0, rankNum: 0, nopt: 1, NiTotal: ni, capLost: 0, sum: 0, scaled: 0, d: 0, from: null, R: 0, Rp: 0, whole: false };
 		if (Y <= 0) return none;
-		if (m.govLevel === 4 || (isWaste && city.disorder)) return { ...none, lost: Y, capLost: Y }; // Anarchy; disorder wastes all shields
+		if (m.govLevel === 4 || (isWaste && city.disorder)) return { ...none, lost: Y, capLost: Y, whole: true }; // Anarchy; disorder wastes all shields
 		let Ni = ni + (city.isCapital ? 10 : 0);                  // the capital counts as 10 Courthouses
 		let nopt = m.nopt + tdiv (m.ocn * Ni, 4);                  // each Courthouse / Police Station: + OCN/4 for this city
 		if (isWaste && city.celebrating) nopt += tdiv (m.ocn, 4);
-		let d = city.capitalDistance;
-		for (const f of m.fpCities) { if (f === city) Ni += 7; d = Math.min (d, m.dist (city, f)); } // a Forbidden Palace city: 7 more
+		let d = city.capitalDistance, from = null; // from: the Forbidden Palace city, when it is the closer palace
+		for (const f of m.fpCities) { if (f === city) Ni += 7; const x = m.dist (city, f); if (x < d) { d = x; from = f; } } // a Forbidden Palace city: 7 more
 		let D = [tdiv (3 * d, 4), d, d, tdiv (3 * d, 2), m.maxD, tdiv (m.maxD, 4)][m.govLevel];
 		D = m.maxD < 2 ? 2 : Math.max (2, Math.min (D, m.maxD));
 		if (isWaste && city.celebrating) D = tdiv (D + 1, 2);
@@ -1021,7 +1035,7 @@ const Civ3Parse = (() => {
 		const v = tdiv (m.maxD * rankNum + D * Y * nopt + tdiv (m.maxD * nopt, 2), m.maxD * nopt); // rank + distance, rounded
 		const scaled = tdiv (v * m.corruptionPct, 100) - police;
 		const capLost = tdiv (Math.max (0, 9 - Ni) * Y, 10);     // at most 90%, -10% per Courthouse etc., rounded down
-		return { lost: Math.max (0, Math.min (scaled, capLost)), D, rankNum, nopt, NiTotal: Ni, capLost };
+		return { lost: Math.max (0, Math.min (scaled, capLost)), D, rankNum, nopt, NiTotal: Ni, capLost, sum: v, scaled, d, from, R, Rp, whole: false };
 	}
 	// The parts as shares of the city's yield, for display: distance, rank, cap; share = what is lost
 	function corruptionParts (m, city, ni, isWaste, Y) {
@@ -1431,6 +1445,8 @@ const Civ3Parse = (() => {
 				                 lostFor: (c, ni, forWaste) => corruptedYield (m, c, ni, forWaste ? c.shields : c.commerce, forWaste).lost,
 				                 // Coins or shields lost from yield Y under government g (an index into the rules' governments)
 				                 lostAt: (c, ni, forWaste, Y, g, police) => corruptedYield (mAt (g), c, ni, Y, forWaste, police).lost,
+				                 // Every step of it, for the hover text
+				                 explain: (c, ni, forWaste, Y, g, police) => ({ ...corruptedYield (mAt (g), c, ni, Y, forWaste, police), maxD: m.maxD, level: mAt (g).govLevel, pct: m.corruptionPct }),
 				                 partsFor: (c, ni, forWaste) => corruptionParts (m, c, ni, forWaste, forWaste ? c.shields : c.commerce) };
 				diag.push (`Corruption model (the game's own rule): ${gov.name} (${['minimal', 'nuisance', 'problematic', 'rampant', 'catastrophic', 'communal'][gov.corruption] || '?'}), ` +
 				           `${diffRow.name}, ${civ ? civ.noun : '?'}${m.commercial ? ' (Commercial)' : ''}, optimal cities ${m.ocn} -> ${m.nopt} for you, ` +
@@ -1633,7 +1649,9 @@ const Civ3Parse = (() => {
 			// AI attitude toward you, transcribed from the game (GOG Leader_get_attitude_toward 0x440100; checked in-game: 4 of 4
 			// civilizations). Lower is better. The AI's memory of each player is 19 ints at LEAD +412 + 76 x player (field
 			// meanings inferred from the code that writes them). Not decoded: resource deals (-5 each) and the game's AI
-			// aggression setting (assumed normal).
+			// aggression setting (assumed normal). A reason is [text, points, details]: details.note, details.fades (how the
+			// game forgets it: AI begin_turn 0x446C68, each turn 1 is forgotten with chance 1/N) and details.by, one entry per
+			// other civ: { civ, parts: [[text, points]...] }.
 			const leadOf = {};
 			for (const o of leads) { const id = i32 (o + 8); if (! (id in leadOf)) leadOf[id] = o; }
 			const cultureOf = (o) => { const k = leads.indexOf (o), c = culs.find ((x) => x > o && (k + 1 >= leads.length || x < leads[k + 1])); return c ? i32 (c + 12) : 0; };
@@ -1643,57 +1661,73 @@ const Civ3Parse = (() => {
 			const atWarL = (a, k) => b[a + 3356 + k] !== 0;
 			const attitudeOf = (A) => {
 				const a = leadOf[A], t = mine, T = player, reasons = [];
-				const add = (v, why) => { if (v) reasons.push ([why, v]); return v; };
+				const add = (v, why, details = {}) => { if (v) reasons.push ([why, v, details]); return v; };
 				const civA = rules.civs[i32 (a + 12)] || {}, civT = rules.civs[i32 (t + 12)] || {};
 				const rp = (lo, k, i) => i32 (lo + 412 + 76 * k + 4 * i), m = (i) => rp (a, T, i);
+				const lasts = 'Stays for most of the game', times = (n) => n > 1 ? ` ×${n}` : '';
+				const slowly = (n) => `One is forgotten about every ${n} turns`;
+				const capped = (n, most) => n > most ? `They remember ${n}; it counts at most ${most}. ` : '';
 				let agg = (civA.aggression || 0) + tdiv (result.difficultyId, 2) - tdiv (rules.difficulties.length, 6);
 				agg = Math.max (-2, Math.min (2, agg));
-				let s = add (agg, 'aggression');
-				s += add (4 * m (0), `you declared war on them${m (0) > 1 ? ` ×${m (0)}` : ''}`);
-				s += add (Math.min (4 * m (1), 8), 'deals broken');
-				s += add (Math.min (8 * m (2), 16), 'alliances broken');
-				s += add (Math.min (2 * m (3), 4), 'treaties broken by war');
-				s += add (Math.min (m (5), 10), 'units killed');
-				s += add (-Math.min (tdiv (m (9), 10), 10), 'gifts');
-				s += add (16 * (2 * m (11) + m (12)), 'pillage');
-				s += add (Math.min (m (13), 10) + Math.min (m (14), 10), 'war damage');
-				s += add (16 * m (16), 'cities razed');
-				s += add (4 * m (4) + 2 * m (6) - m (7) + m (8) - Math.min (m (10), 1) - Math.min (m (15), 10) + m (17) + m (18), 'other memories');
-				s += add (yourNationals[A] || 0, 'their units of your nationality');
-				if (i32 (t + 3996 + 4 * A)) s += add (10, 'you have allies against them');
+				let s = add (agg, agg > 0 ? 'aggressive by nature' : 'peaceful by nature', { note: 'Their civilization\'s aggression level and the difficulty. You can\'t change it' });
+				s += add (4 * m (0), `you declared war on them${times (m (0))}`, { fades: lasts });
+				s += add (Math.min (4 * m (1), 8), `you broke a deal with them${times (m (1))}`, { note: 'A deal ended early. A cut trade route counts too, when you were the seller', fades: lasts });
+				s += add (Math.min (8 * m (2), 16), `you made a separate peace while allied with them${times (m (2))}`, { fades: lasts });
+				s += add (Math.min (2 * m (3), 4), `you declared war with a treaty in force${times (m (3))}`, { fades: lasts });
+				s += add (Math.min (m (5), 10), 'you killed their units', { note: capped (m (5), 10).trim (), fades: 'One is forgotten about every 4 turns' });
+				s += add (-Math.min (tdiv (m (9), 10), 10), 'your gifts', { note: capped (m (9), 100).replace ('counts', 'counts for'), fades: 'About 10 gold of it is forgotten each turn' });
+				s += add (16 * (2 * m (11) + m (12)), 'nuclear attacks', { note: [m (11) && `${m (11)} on them`, m (12) && `${m (12)} on others`].filter (Boolean).join (', '), fades: lasts });
+				s += add (Math.min (m (13), 10) + Math.min (m (14), 10), 'war damage you did', { note: `Bombardment, combat, captured cities, pillage. ${capped (m (13), 10)}${m (14) ? `${m (14)} from this turn` : ''}`.trim (), fades: 'About 1 every 2 turns; at peace it also halves' });
+				s += add (16 * m (16), `cities of their people destroyed${times (m (16))}`, { note: 'You razed or disbanded them', fades: lasts });
+				s += add (4 * m (4), `you were caught spying${times (m (4))}`, { fades: slowly (32) });
+				s += add (2 * m (6), `you demanded tribute${times (m (6))}`, { fades: slowly (64) });
+				s += add (-m (7), `you accepted their demands${times (m (7))}`, { fades: slowly (32) });
+				s += add (m (8), `you refused their demands${times (m (8))}`, { fades: slowly (32) });
+				s += add (-Math.min (m (10), 1), 'you made deals with them', { fades: 'Each deal is forgotten after about 16 turns' });
+				s += add (-Math.min (m (15), 10), `you left them a city you could take${times (m (15))}`, { fades: lasts });
+				s += add (m (17), `their people died in your hands${times (m (17))}`, { note: 'Citizens of their nationality in your cities, or captured units', fades: lasts });
+				s += add (m (18), `you told their troops to leave or face war${times (m (18))}`, { fades: slowly (32) });
+				s += add (yourNationals[A] || 0, 'they hold units of your nationality', { note: '1 for each, such as captured Workers' });
+				if (i32 (t + 3996 + 4 * A)) { const bits = i32 (t + 3996 + 4 * A) >>> 0;
+					s += add (10, 'you have allies against them', { by: [...Array (32).keys ()].filter ((j) => (bits >>> j) & 1).map ((civ) => ({ civ, parts: [] })) }); }
 				if (i32 (t + 4124 + 4 * A)) s += add (atWarL (a, T) ? 2 : 10, 'your embargo against them');
-				if (atWarL (a, T)) s += add (5, 'at war');
-				else { const f = i32 (a + 3740 + 4 * T); if (f & 16) s += add (5, 'told to leave'); else if (f & 8) s += add (1, 'asked to leave'); }
-				const gT = i32 (t + 140), gA = i32 (a + 140);
-				if (gT !== gA) s += add (gT === civA.shunnedGov ? 5 : 1, gT === civA.shunnedGov ? 'you have the government they hate' : 'different government');
-				else if (gT === civA.favoriteGov) s += add (-5, 'same government, their favorite');
-				const ca = cultureOf (a), ct = cultureOf (t);
-				if (ct < tdiv (ca, 2)) s += add (1, 'they have much more culture'); else if (ct > 2 * ca) s += add (-1, 'you have much more culture');
-				if (b[a + 3388 + T]) s += add (atWarL (a, T) ? 1 : -2, 'embassy');
+				if (atWarL (a, T)) s += add (5, 'at war with you');
+				else { const f = i32 (a + 3740 + 4 * T); if (f & 16) s += add (5, 'your troops in their land: told to leave'); else if (f & 8) s += add (1, 'your troops in their land: asked to leave'); }
+				const gT = i32 (t + 140), gA = i32 (a + 140), govName = (g) => (rules.governments[g] || {}).name || '?';
+				if (gT !== gA) s += add (gT === civA.shunnedGov ? 5 : 1, gT === civA.shunnedGov ? 'you have the government they hate' : 'different government', { note: `You: ${govName (gT)}, they: ${govName (gA)}` });
+				else if (gT === civA.favoriteGov) s += add (-5, 'same government, their favorite', { note: govName (gA) });
+				const ca = cultureOf (a), ct = cultureOf (t), cultures = { note: `You ${ct}, they ${ca}. It counts below half or above double theirs` };
+				if (ct < tdiv (ca, 2)) s += add (1, 'they have much more culture', cultures); else if (ct > 2 * ca) s += add (-1, 'you have much more culture', cultures);
+				if (b[a + 3388 + T]) s += add (atWarL (a, T) ? 1 : -2, 'they have an embassy with you', { note: atWarL (a, T) ? 'At war it counts against you' : '' });
 				if (civT.cultureGroup === civA.cultureGroup) s += add (-1, 'same culture group');
 				const tb = i32 (a + 3868 + 4 * T);
 				if ((tb & 4) || (tb & 1)) s += add (-10, 'mutual protection pact');
 				if (tb & 2) s += add (-5, 'right of passage');
-				let shared = 0;
-				for (let j = 1; j < 32; j++) if (leadOf[j] && ((remaining >>> j) & 1) && ((i32 (a + 3996 + 4 * j) >>> T) & 1)) shared++;
-				s += add (-2 * shared, 'allied together');
-				let common = 0;
+				const shared = [];
+				for (let j = 1; j < 32; j++) if (leadOf[j] && ((remaining >>> j) & 1) && ((i32 (a + 3996 + 4 * j) >>> T) & 1)) shared.push ({ civ: j, parts: [['allied together against them', -2]] });
+				s += add (-2 * shared.length, 'allied with you', { by: shared });
+				const common = [], total = (by) => by.reduce ((n, x) => n + x.parts.reduce ((k, y) => k + y[1], 0), 0);
 				for (let j = 1; j < 32; j++) {
 					const lj = leadOf[j];
 					if (! lj || ! ((remaining >>> j) & 1) || ! atWarL (a, j)) continue;
-					if (atWarL (t, j)) common += -Math.min (rp (lj, T, 14), 1) - 3 - Math.min (rp (lj, T, 4), 2) - Math.min (rp (lj, T, 5), 4) - Math.min (rp (lj, T, 13), 5);
-					else if (i32 (t + 4124 + 4 * j)) common -= 2;
+					if (atWarL (t, j)) common.push ({ civ: j, parts: [['you are both at war with them', -3], ['war damage you did to them', -Math.min (rp (lj, T, 13), 5) - Math.min (rp (lj, T, 14), 1)],
+						['their units you killed', -Math.min (rp (lj, T, 5), 4)], ['you were caught spying on them', -Math.min (rp (lj, T, 4), 2)]].filter ((x) => x[1]) });
+					else if (i32 (t + 4124 + 4 * j)) common.push ({ civ: j, parts: [['your embargo against them', -2]] });
 				}
-				s += add (common, 'common enemies');
-				let spread = 0;
+				s += add (total (common), 'common enemies', { by: common });
+				// What the civs that A knows (and isn't at war with) hold against you
+				const SPREAD = [[0, 2, 'you declared war on them'], [1, 2, 'you broke a deal with them'], [2, 3, 'you made a separate peace while allied with them'],
+					[3, 1, 'you declared war with a treaty in force'], [16, 8, 'you destroyed cities of their people'], [17, 1, 'their people died in your hands']];
+				const spread = [];
 				for (let j = 1; j < 32; j++) {
 					const lj = leadOf[j];
 					if (! lj || j === A || j === T || (atWarL (a, j) && ((remaining >>> j) & 1)) || ! (i32 (a + 3740 + 4 * j) & 1)) continue;
-					spread += Math.min (rp (lj, T, 0), 2) + Math.min (rp (lj, T, 1), 2) + Math.min (rp (lj, T, 2), 3) + Math.min (rp (lj, T, 3), 1) + Math.min (rp (lj, T, 16), 8) + Math.min (rp (lj, T, 17), 1);
+					const parts = SPREAD.map (([i, most, text]) => [text + times (rp (lj, T, i)), Math.min (rp (lj, T, i), most)]).filter ((x) => x[1]);
+					if (parts.length) spread.push ({ civ: j, parts, destroyed: ! ((remaining >>> j) & 1) });
 				}
-				s += add (spread, 'your reputation with others');
-				if (s < 0 && atWarL (a, T)) { reasons.push (['at war: good feeling ignored', -s]); s = 0; }
-				if (s < 0 && i32 (t + 16) > i32 (a + 16)) { reasons.push (['you are stronger: good feeling halved', tdiv (s, 2) - s]); s = tdiv (s, 2); }
+				s += add (total (spread), 'what you did to others', { note: 'Civilizations they know, except their enemies. Each kind counts only up to a small maximum', by: spread, fades: lasts });
+				if (s < 0 && atWarL (a, T)) { reasons.push (['at war: good feeling ignored', -s, {}]); s = 0; }
+				if (s < 0 && i32 (t + 16) > i32 (a + 16)) { reasons.push (['you are stronger: good feeling halved', tdiv (s, 2) - s, { note: 'By the game\'s power ranking' }]); s = tdiv (s, 2); }
 				s = Math.max (-M, Math.min (M, s));
 				const word = s < -band ? 'Gracious' : s > band ? 'Furious' : s < 0 ? 'Polite' : s === 0 ? 'Cautious' : 'Annoyed';
 				return { score: s, word, reasons, band };
@@ -2163,17 +2197,17 @@ const BASE_COLUMNS = [
     cls: (c) => wiCls (c, 'foodNet', true) || (c.foodNet < 0 ? 'red' : ''), total: true },
   { key: 'box', sec: 'food', label: 'Box', title: 'Food stored / food needed to grow', val: (c) => c.storedFood / c.foodBox, show: (c) => `${c.storedFood}/${c.foodBox}` },
   { key: 'shields', sec: 'shields', label: 'Shields', val: (c) => wi (c).shields, show: (c) => arrow (c.shields, wi (c).shields), cls: (c) => wiCls (c, 'shields', true), total: true, title: 'Raw shields from tiles, before waste' },
-  { key: 'waste', sec: 'shields', label: 'Waste', title: 'Shields lost to waste', val: (c) => wi (c).waste, show: (c) => arrow (c.waste, wi (c).waste), cls: (c) => wiCls (c, 'waste') || (c.waste ? 'amber' : 'dim'), total: true },
-  { key: 'wastePct', sec: 'shields', label: 'Waste %', val: (c) => wi (c).wastePct, show: (c) => arrow (c.wastePct, wi (c).wastePct, '%'), cls: (c) => wiCls (c, 'wastePct') || pctClass (c.wastePct),
+  { key: 'waste', sec: 'shields', label: 'Waste', title: 'Shields lost to waste', val: (c) => wi (c).waste, show: (c) => arrow (c.waste, wi (c).waste), cls: (c) => wiCls (c, 'waste') || (c.waste ? 'amber' : 'dim'), tip: (c) => lossTip (c, true), total: true },
+  { key: 'wastePct', sec: 'shields', label: 'Waste %', val: (c) => wi (c).wastePct, show: (c) => arrow (c.wastePct, wi (c).wastePct, '%'), cls: (c) => wiCls (c, 'wastePct') || pctClass (c.wastePct), tip: (c) => lossTip (c, true),
     title: 'Share of the city\'s shields lost to waste', ratio: ['waste', 'shieldsGross'] },
   { key: 'netShields', sec: 'shields', label: 'Net Shields', val: (c) => wi (c).production, show: (c) => arrow (c.production, wi (c).production),
     cls: (c) => { const v = wi (c).production, n = c.production; return v === n ? '' : (v > n ? 'better changed' : 'worse changed'); }, total: true,
     title: 'Shields after waste, with Factory (+50%), power plant (+50%, Nuclear +100%) and Manufacturing Plant (+50%) bonuses' },
   { key: 'commerce', sec: 'commerce', label: 'Commerce', val: (c) => wi (c).commerce, show: (c) => arrow (c.commerce, wi (c).commerce), cls: (c) => wiCls (c, 'commerce', true), tip: (c) => c.touristCommerce ? `${c.tileCommerce} from tiles + ${c.touristCommerce} from tourist attractions (wonders over 1000 years old)` : '',
     total: true, title: 'Raw commerce: from tiles, plus tourist attractions (wonders over 1000 years old), before corruption' },
-  { key: 'corruption', sec: 'commerce', label: 'Corrupt', title: 'Commerce lost to corruption. ~: the game\'s corruption rule doesn\'t match here (the city may not be connected to the capital)', val: (c) => wi (c).corruption, show: (c) => (c.modelOff ? '~' : '') + arrow (c.corruption, wi (c).corruption), cls: (c) => wiCls (c, 'corruption') || (c.corruption ? 'amber' : 'dim'), total: true },
-  { key: 'corruptionPct', sec: 'commerce', label: 'Corrupt %', val: (c) => wi (c).corruptionPct, show: (c) => arrow (c.corruptionPct, wi (c).corruptionPct, '%') + uncapped (c).text, tip: (c) => uncapped (c).tip, cls: (c) => wiCls (c, 'corruptionPct') || pctClass (c.corruptionPct),
-    title: 'Share of the city\'s commerce lost to corruption. Over the cap, brackets show the uncapped parts: distance to the palace + city rank', ratio: ['corruption', 'commerce'] },
+  { key: 'corruption', sec: 'commerce', label: 'Corrupt', title: 'Commerce lost to corruption. ~: the game\'s corruption rule doesn\'t match here (the city may not be connected to the capital)', val: (c) => wi (c).corruption, show: (c) => (c.modelOff ? '~' : '') + arrow (c.corruption, wi (c).corruption), cls: (c) => wiCls (c, 'corruption') || (c.corruption ? 'amber' : 'dim'), tip: (c) => lossTip (c, false), total: true },
+  { key: 'corruptionPct', sec: 'commerce', label: 'Corrupt %', val: (c) => wi (c).corruptionPct, show: (c) => arrow (c.corruptionPct, wi (c).corruptionPct, '%') + uncapped (c), tip: (c) => lossTip (c, false), cls: (c) => wiCls (c, 'corruptionPct') || pctClass (c.corruptionPct),
+    title: 'Share of the city\'s commerce lost to corruption; point at a value for how it is worked out. Over the cap, brackets show the uncapped parts: distance to the palace + city rank', ratio: ['corruption', 'commerce'] },
   { key: 'netCommerce', sec: 'commerce', label: 'Net Commerce', val: (c) => wi (c).commerce - wi (c).corruption, show: (c) => arrow (c.commerce - c.corruption, wi (c).commerce - wi (c).corruption),
     cls: (c) => { const v = wi (c).commerce - wi (c).corruption, n = c.commerce - c.corruption; return v === n ? '' : (v > n ? 'better changed' : 'worse changed'); }, total: true, title: 'Commerce after corruption' },
   { key: 'gold', sec: 'output', label: 'Gold', title: 'Gold after Marketplace etc.', val: (c) => wi (c).gold, show: (c) => arrow (c.gold, wi (c).gold), cls: (c) => wiCls (c, 'gold', true), total: true },
@@ -2690,16 +2724,36 @@ function rebuildColumns () {
 }
 // Corruption above the cap: the formula's distance and rank parts, shown when their sum is over the cap
 function uncapped (c) {
-  const res = state.result, none = { text: '', tip: '' };
-  if (! res || ! res.model || c.isCapital || c.modelOff || triedGov () !== null) return none; // the parts are for your own government
+  const res = state.result;
+  if (! res || ! res.model || c.isCapital || c.modelOff || triedGov () !== null) return ''; // the parts are for your own government
   const p = res.model.partsFor (c, wi (c).ni, false);
-  if (! p || p.dist + p.rank <= p.cap + 1e-9) return none;
+  if (! p || p.dist + p.rank <= p.cap + 1e-9) return '';
   const pc = (x) => Math.round (100 * x), d = pc (p.dist), k = pc (p.rank);
-  return { text: ` (${d}% + ${k}%)`,
-    tip: `Capped at ${pc (p.cap)}%. Without the cap: ${d}% for distance to the nearest palace + ${k}% for rank ` +
-         `(${c.rank} of your cities are closer to the capital) = ${d + k}%. ` +
-         `The cap is 90%, −10% per corruption reducer in the city, −70% with a Forbidden Palace-type wonder; ` +
-         `the game rounds the coins lost down to a whole coin, so the shown share can be a little under the cap.` };
+  return ` (${d}% + ${k}%)`;
+}
+// How the game gets to the coins (or shields, waste = true) lost: distance + rank, rounded, then the cap. With a what-if:
+// for the numbers after it
+function lossTip (c, waste) {
+  const res = state.result, w = wi (c), Y = waste ? w.shields : w.commerce, lost = waste ? w.waste : w.corruption;
+  if (! res || ! res.model || ! c.reducers || ! Y) return '';
+  const unit = waste ? 'shields' : 'commerce', g = triedGov () ?? res.government, x = res.model.explain (c, w.ni, waste, Y, g);
+  const head = `${lost} of ${Y} ${unit} lost (${Math.round (100 * lost / Y)}%)` + (w.changed ? ', with what you try' : '');
+  if (x.whole) return `${head}\n${x.level === 4 ? 'Anarchy' : 'Disorder'} loses everything`;
+  if (c.isCapital) return `${head}\nThe capital loses nothing: it counts as 10 Courthouses, so its cap is 0%`;
+  const share = (coins) => `${(100 * coins / Y).toFixed (0)}% = ${coins.toFixed (1)}`, dist = x.D * Y / x.maxD, rank = x.rankNum / x.nopt;
+  const names = c.reducers.length === w.ni && w.ni ? c.reducers.map ((k) => res.rules.buildings[k].name).join (', ') : `${w.ni} corruption ${w.ni === 1 ? 'reducer' : 'reducers'}`;
+  const lines = [head,
+    `Distance: ${share (dist)}` + (x.level === 5 ? ` (the same for every city under ${res.rules.governments[g].name})` : ` (${x.d} tiles from ${x.from ? (x.from === c ? 'its own palace' : `${x.from.name}, your nearest palace`) : 'the capital'}`) +
+      (x.level !== 5 ? (x.D !== x.d ? `, counts as ${x.D}${w.ni ? ` after ${names}` : ''}` : '') + `, of ${x.maxD})` : ''),
+    `Rank: ${share (rank)} (${x.level === 5 ? `half of your cities: ${x.R}` : `cities closer to the capital: ${x.R}`}` + (x.Rp !== x.R ? `, counts as ${x.Rp}: at or over the optimal number` : '') +
+      `; optimal number ${x.nopt}${w.ni ? ' here, with its reducers' : ''})`,
+    `Distance + rank = ${(dist + rank).toFixed (1)}, rounded to ${x.sum}`];
+  if (x.pct !== 100) lines.push (`Difficulty: × ${x.pct}%`);
+  const police = Math.trunc (x.sum * x.pct / 100) - x.scaled; if (police) lines.push (`Police specialists: −${police}`);
+  const cap = 10 * Math.max (0, 9 - x.NiTotal);
+  lines.push (x.scaled > x.capLost ? `Cap applied: at most ${cap}% = ${x.capLost} (90%, −10% per reducer, −70% with a Forbidden Palace-type wonder here)` : `Cap: ${cap}% = ${x.capLost}, not reached`);
+  if (c.modelOff) lines.push ('~ The rule doesn\'t match the game here: the city may have no trade route to the capital');
+  return lines.join ('\n');
 }
 function arrow (now, then, unit = '') { return now === then ? `${now}${unit}` : `${now}${unit} → ${then}${unit}`; }
 function wiCls (c, key, higherIsBetter) { const e = wi (c); if (e[key] === c[key]) return ''; const up = e[key] > c[key]; return ((up === !! higherIsBetter) ? 'better' : 'worse') + ' changed'; }
@@ -3740,6 +3794,37 @@ $('alertkind').addEventListener ('change', syncAlertFilters);
 $('alerttier').addEventListener ('change', syncAlertFilters);
 $('alertclear').addEventListener ('click', () => { $('alertsearch').value = ''; $('alertsev').value = ''; $('alertkind').value = ''; $('alerttier').value = ''; syncAlertFilters (); });
 
+// The reasons behind an attitude, worst first. A reason's `by` names the civilizations behind it
+const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs (v);
+const reasonCiv = (x, byId) => (byId[x.civ] || 'A civilization you haven\'t met') + (x.destroyed ? ' (destroyed)' : '');
+const reasonsOf = (p) => { const tail = (r) => /^(at war: good|you are stronger)/.test (r[0]); const r = p.attitude.reasons;
+  return [...r.filter ((x) => ! tail (x)).sort ((a, b) => b[1] - a[1]), ...r.filter (tail)]; };
+const attitudeScale = (p) => `Gracious below −${p.attitude.band}, Furious above +${p.attitude.band}; lower is better. Resource deals (−5) aren't counted.`;
+function attitudeTip (p, byId) {
+  return reasonsOf (p).map (([w, v, d]) => `${signed (v)}  ${w}` + (d.by || []).map ((x) => `\n        ${reasonCiv (x, byId)}${x.parts.length ? ': ' + x.parts.map (([t, n]) => `${t} ${signed (n)}`).join (', ') : ''}`).join ('')).join ('\n') +
+    `\n= ${signed (p.attitude.score)}. ${attitudeScale (p)}\nClick for details.`;
+}
+function showAttitude (id) {
+  const ps = (state.result || {}).players || [], p = ps.find ((x) => x.id === id); if (! p || ! p.attitude) return;
+  const el = dashEl, byId = Object.fromEntries (ps.map ((x) => [x.id, x.name]));
+  $('attitudetitle').textContent = `${p.name}: ${p.attitude.word} (${signed (p.attitude.score)})`;
+  const tone = (v) => v > 0 ? 'red' : 'green', tb = el ('tbody');
+  for (const [w, v, d] of reasonsOf (p)) {
+    const why = el ('td', { className: 'l' }, [el ('b', { textContent: w[0].toUpperCase () + w.slice (1) })]);
+    if (d.note) why.append (el ('div', { className: 'whynote', textContent: d.note }));
+    for (const x of d.by || []) why.append (el ('div', { className: 'whyciv' }, [el ('span', { textContent: reasonCiv (x, byId) + (x.parts.length ? ': ' : '') }),
+      x.parts.map (([t, n]) => `${t} ${signed (n)}`).join (', ')]));
+    tb.append (el ('tr', {}, [el ('td', { className: tone (v), textContent: signed (v) }), why, el ('td', { className: 'l whynote', textContent: d.fades || '' })]));
+  }
+  tb.append (el ('tr', { className: 'wwtotal' }, [el ('td', { textContent: signed (p.attitude.score) }), el ('td', { className: 'l', textContent: p.attitude.word }), el ('td')]));
+  $('attitudebody').replaceChildren (el ('p', { className: 'histnote', textContent: attitudeScale (p) }),
+    el ('table', { className: 'diplo why' }, [el ('thead', {}, [el ('tr', {}, [el ('th', { textContent: 'Points' }), el ('th', { className: 'l', textContent: 'Why' }), el ('th', { className: 'l', textContent: 'How long' })])]), tb]));
+  $('attitude').showModal ();
+}
+// One listener for the Diplomacy table and its copy on the Dashboard
+document.addEventListener ('click', (e) => { const td = e.target.closest && e.target.closest ('td[data-why]'); if (td) showAttitude (+td.dataset.why); });
+$('attitudeclose').addEventListener ('click', () => $('attitude').close ());
+
 function renderDiplomacy (res) {
   const ps = res.players || [];
   $('diplomacy').hidden = ! ps.length;
@@ -3756,8 +3841,7 @@ function renderDiplomacy (res) {
       [p.name, 'l'],
       [p.attitude ? `${p.attitude.word} (${p.attitude.score > 0 ? '+' : ''}${p.attitude.score})` : '?',
        'l ' + (! p.attitude ? '' : { Gracious: 'green', Polite: 'green', Cautious: 'dim', Annoyed: 'amber', Furious: 'red' }[p.attitude.word]),
-       p.attitude ? p.attitude.reasons.map (([w, v]) => `${v > 0 ? '+' : ''}${v}  ${w}`).join ('\n') +
-         `\n= ${p.attitude.score}. Gracious below −${p.attitude.band}, Furious above +${p.attitude.band}. Lower is better. Resource deals (−5 each) aren't counted.` : '',
+       p.attitude ? attitudeTip (p, byId) : '',
        p.attitude ? p.attitude.score : ''],
       [p.alive ? p.government : '–', 'l'], [p.cities],
       [p.culture ?? '?'],
@@ -3777,6 +3861,8 @@ function renderDiplomacy (res) {
     for (const [text, cls, tip, sort] of cells) {
       const td = Object.assign (document.createElement ('td'), { textContent: text, className: cls || '', title: tip || '' });
       if (sort !== undefined) td.dataset.sort = sort;
+      if (p.attitude && tr.cells.length === 1) td.replaceChildren (Object.assign (document.createElement ('button'), { type: 'button', className: 'why', textContent: text }));
+      if (p.attitude && tr.cells.length === 1) td.dataset.why = p.id;
       tr.appendChild (td);
     }
     if (! p.alive) tr.classList.add ('dim');

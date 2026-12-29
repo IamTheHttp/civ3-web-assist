@@ -201,14 +201,14 @@ const Civ3Parse = (() => {
 	}
 	// police: what police-type specialists take off (the city's own unless given)
 	function corruptedYield (m, city, ni, Y, isWaste, police = city.police || 0) {
-		const none = { lost: 0, D: 0, rankNum: 0, nopt: 1, NiTotal: ni, capLost: 0 };
+		const none = { lost: 0, D: 0, rankNum: 0, nopt: 1, NiTotal: ni, capLost: 0, sum: 0, scaled: 0, d: 0, from: null, R: 0, Rp: 0, whole: false };
 		if (Y <= 0) return none;
-		if (m.govLevel === 4 || (isWaste && city.disorder)) return { ...none, lost: Y, capLost: Y }; // Anarchy; disorder wastes all shields
+		if (m.govLevel === 4 || (isWaste && city.disorder)) return { ...none, lost: Y, capLost: Y, whole: true }; // Anarchy; disorder wastes all shields
 		let Ni = ni + (city.isCapital ? 10 : 0);                  // the capital counts as 10 Courthouses
 		let nopt = m.nopt + tdiv (m.ocn * Ni, 4);                  // each Courthouse / Police Station: + OCN/4 for this city
 		if (isWaste && city.celebrating) nopt += tdiv (m.ocn, 4);
-		let d = city.capitalDistance;
-		for (const f of m.fpCities) { if (f === city) Ni += 7; d = Math.min (d, m.dist (city, f)); } // a Forbidden Palace city: 7 more
+		let d = city.capitalDistance, from = null; // from: the Forbidden Palace city, when it is the closer palace
+		for (const f of m.fpCities) { if (f === city) Ni += 7; const x = m.dist (city, f); if (x < d) { d = x; from = f; } } // a Forbidden Palace city: 7 more
 		let D = [tdiv (3 * d, 4), d, d, tdiv (3 * d, 2), m.maxD, tdiv (m.maxD, 4)][m.govLevel];
 		D = m.maxD < 2 ? 2 : Math.max (2, Math.min (D, m.maxD));
 		if (isWaste && city.celebrating) D = tdiv (D + 1, 2);
@@ -219,7 +219,7 @@ const Civ3Parse = (() => {
 		const v = tdiv (m.maxD * rankNum + D * Y * nopt + tdiv (m.maxD * nopt, 2), m.maxD * nopt); // rank + distance, rounded
 		const scaled = tdiv (v * m.corruptionPct, 100) - police;
 		const capLost = tdiv (Math.max (0, 9 - Ni) * Y, 10);     // at most 90%, -10% per Courthouse etc., rounded down
-		return { lost: Math.max (0, Math.min (scaled, capLost)), D, rankNum, nopt, NiTotal: Ni, capLost };
+		return { lost: Math.max (0, Math.min (scaled, capLost)), D, rankNum, nopt, NiTotal: Ni, capLost, sum: v, scaled, d, from, R, Rp, whole: false };
 	}
 	// The parts as shares of the city's yield, for display: distance, rank, cap; share = what is lost
 	function corruptionParts (m, city, ni, isWaste, Y) {
@@ -629,6 +629,8 @@ const Civ3Parse = (() => {
 				                 lostFor: (c, ni, forWaste) => corruptedYield (m, c, ni, forWaste ? c.shields : c.commerce, forWaste).lost,
 				                 // Coins or shields lost from yield Y under government g (an index into the rules' governments)
 				                 lostAt: (c, ni, forWaste, Y, g, police) => corruptedYield (mAt (g), c, ni, Y, forWaste, police).lost,
+				                 // Every step of it, for the hover text
+				                 explain: (c, ni, forWaste, Y, g, police) => ({ ...corruptedYield (mAt (g), c, ni, Y, forWaste, police), maxD: m.maxD, level: mAt (g).govLevel, pct: m.corruptionPct }),
 				                 partsFor: (c, ni, forWaste) => corruptionParts (m, c, ni, forWaste, forWaste ? c.shields : c.commerce) };
 				diag.push (`Corruption model (the game's own rule): ${gov.name} (${['minimal', 'nuisance', 'problematic', 'rampant', 'catastrophic', 'communal'][gov.corruption] || '?'}), ` +
 				           `${diffRow.name}, ${civ ? civ.noun : '?'}${m.commercial ? ' (Commercial)' : ''}, optimal cities ${m.ocn} -> ${m.nopt} for you, ` +
@@ -831,7 +833,9 @@ const Civ3Parse = (() => {
 			// AI attitude toward you, transcribed from the game (GOG Leader_get_attitude_toward 0x440100; checked in-game: 4 of 4
 			// civilizations). Lower is better. The AI's memory of each player is 19 ints at LEAD +412 + 76 x player (field
 			// meanings inferred from the code that writes them). Not decoded: resource deals (-5 each) and the game's AI
-			// aggression setting (assumed normal).
+			// aggression setting (assumed normal). A reason is [text, points, details]: details.note, details.fades (how the
+			// game forgets it: AI begin_turn 0x446C68, each turn 1 is forgotten with chance 1/N) and details.by, one entry per
+			// other civ: { civ, parts: [[text, points]...] }.
 			const leadOf = {};
 			for (const o of leads) { const id = i32 (o + 8); if (! (id in leadOf)) leadOf[id] = o; }
 			const cultureOf = (o) => { const k = leads.indexOf (o), c = culs.find ((x) => x > o && (k + 1 >= leads.length || x < leads[k + 1])); return c ? i32 (c + 12) : 0; };
@@ -841,57 +845,73 @@ const Civ3Parse = (() => {
 			const atWarL = (a, k) => b[a + 3356 + k] !== 0;
 			const attitudeOf = (A) => {
 				const a = leadOf[A], t = mine, T = player, reasons = [];
-				const add = (v, why) => { if (v) reasons.push ([why, v]); return v; };
+				const add = (v, why, details = {}) => { if (v) reasons.push ([why, v, details]); return v; };
 				const civA = rules.civs[i32 (a + 12)] || {}, civT = rules.civs[i32 (t + 12)] || {};
 				const rp = (lo, k, i) => i32 (lo + 412 + 76 * k + 4 * i), m = (i) => rp (a, T, i);
+				const lasts = 'Stays for most of the game', times = (n) => n > 1 ? ` ×${n}` : '';
+				const slowly = (n) => `One is forgotten about every ${n} turns`;
+				const capped = (n, most) => n > most ? `They remember ${n}; it counts at most ${most}. ` : '';
 				let agg = (civA.aggression || 0) + tdiv (result.difficultyId, 2) - tdiv (rules.difficulties.length, 6);
 				agg = Math.max (-2, Math.min (2, agg));
-				let s = add (agg, 'aggression');
-				s += add (4 * m (0), `you declared war on them${m (0) > 1 ? ` ×${m (0)}` : ''}`);
-				s += add (Math.min (4 * m (1), 8), 'deals broken');
-				s += add (Math.min (8 * m (2), 16), 'alliances broken');
-				s += add (Math.min (2 * m (3), 4), 'treaties broken by war');
-				s += add (Math.min (m (5), 10), 'units killed');
-				s += add (-Math.min (tdiv (m (9), 10), 10), 'gifts');
-				s += add (16 * (2 * m (11) + m (12)), 'pillage');
-				s += add (Math.min (m (13), 10) + Math.min (m (14), 10), 'war damage');
-				s += add (16 * m (16), 'cities razed');
-				s += add (4 * m (4) + 2 * m (6) - m (7) + m (8) - Math.min (m (10), 1) - Math.min (m (15), 10) + m (17) + m (18), 'other memories');
-				s += add (yourNationals[A] || 0, 'their units of your nationality');
-				if (i32 (t + 3996 + 4 * A)) s += add (10, 'you have allies against them');
+				let s = add (agg, agg > 0 ? 'aggressive by nature' : 'peaceful by nature', { note: 'Their civilization\'s aggression level and the difficulty. You can\'t change it' });
+				s += add (4 * m (0), `you declared war on them${times (m (0))}`, { fades: lasts });
+				s += add (Math.min (4 * m (1), 8), `you broke a deal with them${times (m (1))}`, { note: 'A deal ended early. A cut trade route counts too, when you were the seller', fades: lasts });
+				s += add (Math.min (8 * m (2), 16), `you made a separate peace while allied with them${times (m (2))}`, { fades: lasts });
+				s += add (Math.min (2 * m (3), 4), `you declared war with a treaty in force${times (m (3))}`, { fades: lasts });
+				s += add (Math.min (m (5), 10), 'you killed their units', { note: capped (m (5), 10).trim (), fades: 'One is forgotten about every 4 turns' });
+				s += add (-Math.min (tdiv (m (9), 10), 10), 'your gifts', { note: capped (m (9), 100).replace ('counts', 'counts for'), fades: 'About 10 gold of it is forgotten each turn' });
+				s += add (16 * (2 * m (11) + m (12)), 'nuclear attacks', { note: [m (11) && `${m (11)} on them`, m (12) && `${m (12)} on others`].filter (Boolean).join (', '), fades: lasts });
+				s += add (Math.min (m (13), 10) + Math.min (m (14), 10), 'war damage you did', { note: `Bombardment, combat, captured cities, pillage. ${capped (m (13), 10)}${m (14) ? `${m (14)} from this turn` : ''}`.trim (), fades: 'About 1 every 2 turns; at peace it also halves' });
+				s += add (16 * m (16), `cities of their people destroyed${times (m (16))}`, { note: 'You razed or disbanded them', fades: lasts });
+				s += add (4 * m (4), `you were caught spying${times (m (4))}`, { fades: slowly (32) });
+				s += add (2 * m (6), `you demanded tribute${times (m (6))}`, { fades: slowly (64) });
+				s += add (-m (7), `you accepted their demands${times (m (7))}`, { fades: slowly (32) });
+				s += add (m (8), `you refused their demands${times (m (8))}`, { fades: slowly (32) });
+				s += add (-Math.min (m (10), 1), 'you made deals with them', { fades: 'Each deal is forgotten after about 16 turns' });
+				s += add (-Math.min (m (15), 10), `you left them a city you could take${times (m (15))}`, { fades: lasts });
+				s += add (m (17), `their people died in your hands${times (m (17))}`, { note: 'Citizens of their nationality in your cities, or captured units', fades: lasts });
+				s += add (m (18), `you told their troops to leave or face war${times (m (18))}`, { fades: slowly (32) });
+				s += add (yourNationals[A] || 0, 'they hold units of your nationality', { note: '1 for each, such as captured Workers' });
+				if (i32 (t + 3996 + 4 * A)) { const bits = i32 (t + 3996 + 4 * A) >>> 0;
+					s += add (10, 'you have allies against them', { by: [...Array (32).keys ()].filter ((j) => (bits >>> j) & 1).map ((civ) => ({ civ, parts: [] })) }); }
 				if (i32 (t + 4124 + 4 * A)) s += add (atWarL (a, T) ? 2 : 10, 'your embargo against them');
-				if (atWarL (a, T)) s += add (5, 'at war');
-				else { const f = i32 (a + 3740 + 4 * T); if (f & 16) s += add (5, 'told to leave'); else if (f & 8) s += add (1, 'asked to leave'); }
-				const gT = i32 (t + 140), gA = i32 (a + 140);
-				if (gT !== gA) s += add (gT === civA.shunnedGov ? 5 : 1, gT === civA.shunnedGov ? 'you have the government they hate' : 'different government');
-				else if (gT === civA.favoriteGov) s += add (-5, 'same government, their favorite');
-				const ca = cultureOf (a), ct = cultureOf (t);
-				if (ct < tdiv (ca, 2)) s += add (1, 'they have much more culture'); else if (ct > 2 * ca) s += add (-1, 'you have much more culture');
-				if (b[a + 3388 + T]) s += add (atWarL (a, T) ? 1 : -2, 'embassy');
+				if (atWarL (a, T)) s += add (5, 'at war with you');
+				else { const f = i32 (a + 3740 + 4 * T); if (f & 16) s += add (5, 'your troops in their land: told to leave'); else if (f & 8) s += add (1, 'your troops in their land: asked to leave'); }
+				const gT = i32 (t + 140), gA = i32 (a + 140), govName = (g) => (rules.governments[g] || {}).name || '?';
+				if (gT !== gA) s += add (gT === civA.shunnedGov ? 5 : 1, gT === civA.shunnedGov ? 'you have the government they hate' : 'different government', { note: `You: ${govName (gT)}, they: ${govName (gA)}` });
+				else if (gT === civA.favoriteGov) s += add (-5, 'same government, their favorite', { note: govName (gA) });
+				const ca = cultureOf (a), ct = cultureOf (t), cultures = { note: `You ${ct}, they ${ca}. It counts below half or above double theirs` };
+				if (ct < tdiv (ca, 2)) s += add (1, 'they have much more culture', cultures); else if (ct > 2 * ca) s += add (-1, 'you have much more culture', cultures);
+				if (b[a + 3388 + T]) s += add (atWarL (a, T) ? 1 : -2, 'they have an embassy with you', { note: atWarL (a, T) ? 'At war it counts against you' : '' });
 				if (civT.cultureGroup === civA.cultureGroup) s += add (-1, 'same culture group');
 				const tb = i32 (a + 3868 + 4 * T);
 				if ((tb & 4) || (tb & 1)) s += add (-10, 'mutual protection pact');
 				if (tb & 2) s += add (-5, 'right of passage');
-				let shared = 0;
-				for (let j = 1; j < 32; j++) if (leadOf[j] && ((remaining >>> j) & 1) && ((i32 (a + 3996 + 4 * j) >>> T) & 1)) shared++;
-				s += add (-2 * shared, 'allied together');
-				let common = 0;
+				const shared = [];
+				for (let j = 1; j < 32; j++) if (leadOf[j] && ((remaining >>> j) & 1) && ((i32 (a + 3996 + 4 * j) >>> T) & 1)) shared.push ({ civ: j, parts: [['allied together against them', -2]] });
+				s += add (-2 * shared.length, 'allied with you', { by: shared });
+				const common = [], total = (by) => by.reduce ((n, x) => n + x.parts.reduce ((k, y) => k + y[1], 0), 0);
 				for (let j = 1; j < 32; j++) {
 					const lj = leadOf[j];
 					if (! lj || ! ((remaining >>> j) & 1) || ! atWarL (a, j)) continue;
-					if (atWarL (t, j)) common += -Math.min (rp (lj, T, 14), 1) - 3 - Math.min (rp (lj, T, 4), 2) - Math.min (rp (lj, T, 5), 4) - Math.min (rp (lj, T, 13), 5);
-					else if (i32 (t + 4124 + 4 * j)) common -= 2;
+					if (atWarL (t, j)) common.push ({ civ: j, parts: [['you are both at war with them', -3], ['war damage you did to them', -Math.min (rp (lj, T, 13), 5) - Math.min (rp (lj, T, 14), 1)],
+						['their units you killed', -Math.min (rp (lj, T, 5), 4)], ['you were caught spying on them', -Math.min (rp (lj, T, 4), 2)]].filter ((x) => x[1]) });
+					else if (i32 (t + 4124 + 4 * j)) common.push ({ civ: j, parts: [['your embargo against them', -2]] });
 				}
-				s += add (common, 'common enemies');
-				let spread = 0;
+				s += add (total (common), 'common enemies', { by: common });
+				// What the civs that A knows (and isn't at war with) hold against you
+				const SPREAD = [[0, 2, 'you declared war on them'], [1, 2, 'you broke a deal with them'], [2, 3, 'you made a separate peace while allied with them'],
+					[3, 1, 'you declared war with a treaty in force'], [16, 8, 'you destroyed cities of their people'], [17, 1, 'their people died in your hands']];
+				const spread = [];
 				for (let j = 1; j < 32; j++) {
 					const lj = leadOf[j];
 					if (! lj || j === A || j === T || (atWarL (a, j) && ((remaining >>> j) & 1)) || ! (i32 (a + 3740 + 4 * j) & 1)) continue;
-					spread += Math.min (rp (lj, T, 0), 2) + Math.min (rp (lj, T, 1), 2) + Math.min (rp (lj, T, 2), 3) + Math.min (rp (lj, T, 3), 1) + Math.min (rp (lj, T, 16), 8) + Math.min (rp (lj, T, 17), 1);
+					const parts = SPREAD.map (([i, most, text]) => [text + times (rp (lj, T, i)), Math.min (rp (lj, T, i), most)]).filter ((x) => x[1]);
+					if (parts.length) spread.push ({ civ: j, parts, destroyed: ! ((remaining >>> j) & 1) });
 				}
-				s += add (spread, 'your reputation with others');
-				if (s < 0 && atWarL (a, T)) { reasons.push (['at war: good feeling ignored', -s]); s = 0; }
-				if (s < 0 && i32 (t + 16) > i32 (a + 16)) { reasons.push (['you are stronger: good feeling halved', tdiv (s, 2) - s]); s = tdiv (s, 2); }
+				s += add (total (spread), 'what you did to others', { note: 'Civilizations they know, except their enemies. Each kind counts only up to a small maximum', by: spread, fades: lasts });
+				if (s < 0 && atWarL (a, T)) { reasons.push (['at war: good feeling ignored', -s, {}]); s = 0; }
+				if (s < 0 && i32 (t + 16) > i32 (a + 16)) { reasons.push (['you are stronger: good feeling halved', tdiv (s, 2) - s, { note: 'By the game\'s power ranking' }]); s = tdiv (s, 2); }
 				s = Math.max (-M, Math.min (M, s));
 				const word = s < -band ? 'Gracious' : s > band ? 'Furious' : s < 0 ? 'Polite' : s === 0 ? 'Cautious' : 'Annoyed';
 				return { score: s, word, reasons, band };
